@@ -1,4 +1,4 @@
-from tools.codenav_mcp.paths import Scope, find_project_root, state_dir_for
+from local_dev.codenav_mcp_management.codenav_mcp.paths import Scope, find_project_root, state_dir_for
 
 
 def test_find_project_root_uses_git_root(tmp_path):

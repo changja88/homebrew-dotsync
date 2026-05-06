@@ -212,7 +212,7 @@ Codenav-aware launcher는 Codex/Claude session jsonl 정리나 memory 디렉터�
 - file lock과 atomic write 방식
 - heartbeat 주기와 timeout 값
 - server health check의 구체적 프로토콜
-- 기존 `tools/codenav_project.py`, `tools/codenav_watchdog.py` 삭제 및 대체 파일 구조
+- 기존 Codenav 관리 스크립트 삭제 및 `local_dev/codenav_mcp_management/` 중심의 대체 파일 구조
 - `~/.zshrc`에 둘 `codex()`/`claude()` agent shim 적용 방식
 - dotsync Codex config sanitizer의 세부 정책
 - 테스트 전략과 구현 순서

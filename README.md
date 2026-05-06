@@ -175,9 +175,7 @@ dotsync also excludes dynamic local Codenav MCP entries from Claude's `mcpServer
 
 **Codex sync mirrors user-authored global settings.** dotsync copies `~/.codex/config.toml`, optional instruction/config files (`AGENTS.md`, `AGENTS.override.md`, `hooks.json`, `requirements.toml`), and the user-managed `rules/` and `skills/` directories. It skips generated or sensitive state such as `auth.json`, history, sessions, logs, sqlite state, caches, system skills, plugins, memories, and vendor imports.
 
-dotsync intentionally excludes dynamic local Codenav MCP URLs from Codex config sync. Codenav ports are per-project runtime state and are injected by the local launcher when Codex starts, so a copied `127.0.0.1:<port>` URL is treated as machine-local state rather than user-authored config.
-
-For local Codenav MCP sharing, use a zsh agent shim instead of installing `codex` or `claude` wrapper files. The shim defines `codex()` and `claude()` in `~/.zshrc`, preserves the existing session/memory preflight cleanup for interactive no-argument launches, then calls the installed launcher at `$(brew --prefix dotsync)/libexec/tools/codenav_agent_launcher.py`. When an interactive agent exits, the launcher prints a Codenav shutdown row showing the session count before exit, the closed lease count, the remaining lease count, and whether the scoped server was kept or stopped. Generate the snippet with `python3 "$(brew --prefix dotsync)/libexec/tools/codenav_zsh_shim.py"` and source `~/.zshrc` after writing it.
+dotsync intentionally excludes dynamic local Codenav MCP URLs from Codex config sync. Codenav ports are per-project runtime state, so a copied `127.0.0.1:<port>` URL is treated as machine-local state rather than user-authored config.
 
 **BetterTouchTool must be running** for `from` / `to` / `status` — dotsync drives BTT via `osascript`. If BTT isn't running, `status` reports `unknown` and `from` / `to` raise an error.
 
@@ -402,9 +400,7 @@ dotsync 는 Claude 의 `mcpServers` sync 에서도 동적 로컬 Codenav MCP 항
 
 **Codex sync 는 사용자가 작성한 글로벌 설정을 mirror 한다.** dotsync 는 `~/.codex/config.toml`, 선택적 instruction/config 파일(`AGENTS.md`, `AGENTS.override.md`, `hooks.json`, `requirements.toml`), 그리고 사용자가 관리하는 `rules/`, `skills/` 디렉토리를 복사한다. `auth.json`, history, sessions, logs, sqlite state, caches, system skills, plugins, memories, vendor imports 같은 생성/민감 상태는 복사하지 않는다.
 
-dotsync 는 Codex 설정을 sync 할 때 동적 로컬 Codenav MCP URL 을 의도적으로 제외한다. Codenav 포트는 프로젝트별 runtime state 이고 Codex 시작 시 로컬 launcher 가 주입하므로, 복사된 `127.0.0.1:<port>` URL 은 사용자가 작성한 설정이 아니라 머신 로컬 상태로 취급한다.
-
-로컬 Codenav MCP 공유는 `codex`/`claude` wrapper 파일 설치 대신 zsh agent shim을 사용한다. shim은 `~/.zshrc`에 `codex()`와 `claude()` 함수를 정의하고, 인자가 없는 대화형 실행에서만 기존 session/memory preflight cleanup을 유지한 뒤 설치된 launcher인 `$(brew --prefix dotsync)/libexec/tools/codenav_agent_launcher.py`를 호출한다. 대화형 agent가 종료되면 launcher는 종료 전 session 수, 닫은 lease 수, 남은 lease 수, scoped server 유지/종료 여부를 Codenav shutdown row로 출력한다. snippet은 `python3 "$(brew --prefix dotsync)/libexec/tools/codenav_zsh_shim.py"`로 생성하고, 작성 후 `~/.zshrc`를 다시 source한다.
+dotsync 는 Codex 설정을 sync 할 때 동적 로컬 Codenav MCP URL 을 의도적으로 제외한다. Codenav 포트는 프로젝트별 runtime state 이므로, 복사된 `127.0.0.1:<port>` URL 은 사용자가 작성한 설정이 아니라 머신 로컬 상태로 취급한다.
 
 **BetterTouchTool 은 실행 중이어야 한다.** `from` / `to` / `status` 모두 `osascript` 으로 BTT 를 제어하기 때문. BTT 가 꺼져 있으면 `status` 는 `unknown`, `from` / `to` 는 에러로 멈춘다.
 

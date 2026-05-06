@@ -1,8 +1,8 @@
 import os
 import time
 
-from tools.codenav_mcp.paths import Scope
-from tools.codenav_mcp.registry import (
+from local_dev.codenav_mcp_management.codenav_mcp.paths import Scope
+from local_dev.codenav_mcp_management.codenav_mcp.registry import (
     Lease,
     ServerRecord,
     locked_registry,

@@ -11,15 +11,15 @@ import subprocess
 import time
 from pathlib import Path
 
-from tools.codenav_mcp.health import (
+from local_dev.codenav_mcp_management.codenav_mcp.health import (
     dashboard_matches_project,
     http_endpoint_alive,
     normalize_dashboard_url,
     pid_is_alive,
 )
-from tools.codenav_mcp.paths import Scope, state_dir_for
-from tools.codenav_mcp.registry import Lease, ServerRecord, locked_registry, touch_lease
-from tools.codenav_mcp.watchdog import ensure_watchdog
+from local_dev.codenav_mcp_management.codenav_mcp.paths import Scope, state_dir_for
+from local_dev.codenav_mcp_management.codenav_mcp.registry import Lease, ServerRecord, locked_registry, touch_lease
+from local_dev.codenav_mcp_management.codenav_mcp.watchdog import ensure_watchdog
 
 
 def ensure_server(scope: Scope, initial_lease: Lease) -> ServerRecord:
