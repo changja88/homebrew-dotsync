@@ -57,6 +57,21 @@ def test_render_zsh_shim_preserves_agent_cleanup_preflight():
     assert "jq -e" in text
 
 
+def test_render_zsh_shim_includes_codegraph_status_guidance():
+    text = render_zsh_shim(
+        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+        python_executable=Path("/repo/.venv/bin/python3"),
+        codex_binary=Path("/opt/homebrew/bin/codex"),
+        claude_binary=Path("/opt/homebrew/bin/claude"),
+    )
+
+    assert "_dotsync_agent_codegraph_available" in text
+    assert "_dotsync_agent_codegraph_preflight_state" in text
+    assert "command -v codegraph" in text
+    assert "codegraph" in text
+    assert "/codegraph ." in text
+
+
 def test_render_zsh_shim_defers_clear_to_launcher_after_codex_cleanup():
     text = render_zsh_shim(
         launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
@@ -116,8 +131,12 @@ def test_render_zsh_shim_prompts_for_codenav_after_preflight_before_cleanup():
     codex_body = text.split("\ncodex() {", 1)[1]
     claude_body = text.split("\nclaude() {", 1)[1].split("\ncodex() {", 1)[0]
 
+    assert "_dotsync_agent_codegraph_preflight_state" in codex_body
+    assert codex_body.index("_dotsync_agent_codegraph_preflight_state") < codex_body.index("_dotsync_agent_preflight")
     assert codex_body.index("_dotsync_agent_preflight") < codex_body.index("_dotsync_agent_ensure_codenav")
     assert codex_body.index("_dotsync_agent_ensure_codenav") < codex_body.index("_dotsync_agent_cleanup_codex")
+    assert "_dotsync_agent_codegraph_preflight_state" in claude_body
+    assert claude_body.index("_dotsync_agent_codegraph_preflight_state") < claude_body.index("_dotsync_agent_preflight")
     assert claude_body.index("_dotsync_agent_preflight") < claude_body.index("_dotsync_agent_ensure_codenav")
     assert claude_body.index("_dotsync_agent_ensure_codenav") < claude_body.index("_dotsync_agent_cleanup_claude")
 
@@ -247,6 +266,91 @@ def test_zsh_shim_should_manage_only_tty_no_arg_agent_starts(tmp_path):
     assert "managed_empty=0" in result.stdout
     assert "managed_args=1" in result.stdout
     assert "managed_notty=1" in result.stdout
+
+
+@pytest.mark.no_subprocess_block
+def test_zsh_shim_marks_codegraph_installed_in_preflight(tmp_path):
+    shim_path = tmp_path / "shim.zsh"
+    shim_path.write_text(
+        render_zsh_shim(
+            launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+            python_executable=Path("/usr/bin/python3"),
+            codex_binary=Path("/opt/homebrew/bin/codex"),
+            claude_binary=Path("/opt/homebrew/bin/claude"),
+        )
+    )
+    path_dir = tmp_path / "bin"
+    path_dir.mkdir()
+    codegraph = path_dir / "codegraph"
+    codegraph.write_text("#!/bin/sh\nexit 0\n")
+    codegraph.chmod(0o755)
+
+    result = subprocess.run(
+        [
+            "zsh",
+            "-fc",
+            (
+                f"source {shim_path}; "
+                f"PATH={path_dir}:$PATH; "
+                'codegraph_info="$(_dotsync_agent_codegraph_preflight_state)"; '
+                'codegraph_state="${codegraph_info%%|*}"; '
+                'codegraph_phrase="${codegraph_info#*|}"; '
+                f"_dotsync_agent_preflight 081 codex {tmp_path} "
+                "'sessions total=0 delete=0 keep=0' "
+                "'memory reset files=0' "
+                "codex active 'managed by scoped launcher' "
+                '"$codegraph_state" "$codegraph_phrase" </dev/null'
+            ),
+        ],
+        env={**os.environ, "HOME": str(tmp_path)},
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    assert "codegraph" in result.stdout
+    assert "installed . run /codegraph . when you want a project graph" in result.stdout
+
+
+@pytest.mark.no_subprocess_block
+def test_zsh_shim_marks_codegraph_missing_in_preflight(tmp_path):
+    shim_path = tmp_path / "shim.zsh"
+    shim_path.write_text(
+        render_zsh_shim(
+            launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+            python_executable=Path("/usr/bin/python3"),
+            codex_binary=Path("/opt/homebrew/bin/codex"),
+            claude_binary=Path("/opt/homebrew/bin/claude"),
+        )
+    )
+    empty_path = tmp_path / "empty-bin"
+    empty_path.mkdir()
+
+    result = subprocess.run(
+        [
+            "zsh",
+            "-fc",
+            (
+                f"source {shim_path}; "
+                f"PATH={empty_path}; "
+                'codegraph_info="$(_dotsync_agent_codegraph_preflight_state)"; '
+                'codegraph_state="${codegraph_info%%|*}"; '
+                'codegraph_phrase="${codegraph_info#*|}"; '
+                f"_dotsync_agent_preflight 081 codex {tmp_path} "
+                "'sessions total=0 delete=0 keep=0' "
+                "'memory reset files=0' "
+                "codex active 'managed by scoped launcher' "
+                '"$codegraph_state" "$codegraph_phrase" </dev/null'
+            ),
+        ],
+        env={**os.environ, "HOME": str(tmp_path)},
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    assert "codegraph" in result.stdout
+    assert "not installed . install codegraph, then run /codegraph ." in result.stdout
 
 
 @pytest.mark.no_subprocess_block

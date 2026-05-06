@@ -88,6 +88,18 @@ _dotsync_agent_codenav_project_available() {
   [[ -f "$project_root/.codenav/project.yml" ]]
 }
 
+_dotsync_agent_codegraph_available() {
+  command -v codegraph >/dev/null 2>&1
+}
+
+_dotsync_agent_codegraph_preflight_state() {
+  if _dotsync_agent_codegraph_available; then
+    print -r -- "pending|installed . run /codegraph . when you want a project graph"
+  else
+    print -r -- "warn|not installed . install codegraph, then run /codegraph ."
+  fi
+}
+
 _dotsync_agent_create_codenav_project() {
   local project_root="$1"
 
@@ -169,6 +181,8 @@ _dotsync_agent_preflight() {
   local context="$6"
   local codenav_state="${7:-active}"
   local codenav_phrase="${8:-managed by scoped launcher}"
+  local codegraph_state="${9:-pending}"
+  local codegraph_phrase="${10:-run /codegraph . when you want a project graph}"
   local workspace="$(_dotsync_agent_short_path "$project_root")"
   local cleanup_phrase="$session_line"
   local memory_phrase="$memory_line"
@@ -190,6 +204,7 @@ _dotsync_agent_preflight() {
   print -P "  %F{244}${rule}%f"
   _dotsync_agent_stream_row "$accent" active  "workspace" "$workspace"
   _dotsync_agent_stream_row "$accent" "$codenav_state" "codenav" "$codenav_phrase"
+  _dotsync_agent_stream_row "$accent" "$codegraph_state" "codegraph" "$codegraph_phrase"
   _dotsync_agent_stream_row "$accent" pending "context"   "$context"
   _dotsync_agent_stream_row "$accent" pending "cleanup"   "$cleanup_phrase"
   _dotsync_agent_stream_row "$accent" pending "memory"    "$memory_phrase"
@@ -301,6 +316,9 @@ claude() {
     codenav_state="warn"
     codenav_phrase="project config missing"
   fi
+  local codegraph_info="$(_dotsync_agent_codegraph_preflight_state)"
+  local codegraph_state="${codegraph_info%%|*}"
+  local codegraph_phrase="${codegraph_info#*|}"
 
   if (( interactive )); then
     _dotsync_agent_preflight 141 "claude" "$project_root" \
@@ -308,7 +326,9 @@ claude() {
       "memory reset files=${mem_deleted}" \
       "claude-code" \
       "$codenav_state" \
-      "$codenav_phrase"
+      "$codenav_phrase" \
+      "$codegraph_state" \
+      "$codegraph_phrase"
   fi
 
   if ! _dotsync_agent_ensure_codenav "claude" "$project_root"; then
@@ -373,6 +393,9 @@ codex() {
     codenav_state="warn"
     codenav_phrase="project config missing"
   fi
+  local codegraph_info="$(_dotsync_agent_codegraph_preflight_state)"
+  local codegraph_state="${codegraph_info%%|*}"
+  local codegraph_phrase="${codegraph_info#*|}"
 
   if (( interactive )); then
     _dotsync_agent_preflight 081 "codex" "$project_root" \
@@ -380,7 +403,9 @@ codex() {
       "memory reset files=${mem_deleted}" \
       "codex" \
       "$codenav_state" \
-      "$codenav_phrase"
+      "$codenav_phrase" \
+      "$codegraph_state" \
+      "$codegraph_phrase"
   fi
 
   if ! _dotsync_agent_ensure_codenav "codex" "$project_root"; then
