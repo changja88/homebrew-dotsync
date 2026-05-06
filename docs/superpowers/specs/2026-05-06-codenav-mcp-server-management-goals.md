@@ -34,6 +34,35 @@ Codenav MCP 서버는 프로젝트 루트와 agent client type의 조합마다 �
 같은 프로젝트의 여러 `codex` 세션은 codex용 Codenav 서버 하나를 공유하고, 같은
 프로젝트의 여러 `claude` 세션은 claude용 Codenav 서버 하나를 공유한다.
 
+## 보존해야 하는 기존 Agent Preflight / Cleanup 기능
+
+Codenav MCP 서버 관리 리팩터링은 다음 기존 기능을 제거하거나 동작 변경하지
+않는다.
+
+- Claude 오래된 session jsonl 정리
+- Claude project memory 디렉터리 삭제
+- Codex session jsonl 일부 정리
+- Codex memories 디렉터리 삭제
+- preflight 화면에서 `sessions delete/keep`, `memory reset` 표시
+
+위 기능은 Codenav MCP 서버 lifecycle 관리와 독립된 agent preflight/cleanup
+책임이다. Codenav MCP 관리 구현은 이 기능의 실행 여부, 표시 형식, 삭제 정책에
+영향을 주면 안 된다.
+
+실행 순서는 다음처럼 분리한다.
+
+```text
+사용자 codex/claude 실행
+-> agent preflight 계산
+-> sessions delete/keep, memory reset 표시
+-> 사용자 확인
+-> 기존 cleanup 실행
+-> Codenav launcher 호출
+-> Codenav launcher가 MCP server ensure + lease + URL 주입
+-> 실제 codex/claude 실행
+-> 종료 시 lease cleanup
+```
+
 ## 예시 시나리오
 
 같은 프로젝트에서 네 개의 터미널이 실행된 경우:
@@ -115,8 +144,18 @@ claude용 서버 종료 조건에만 영향을 준다.
 사용자가 같은 프로젝트에서 여러 터미널로 `codex` 또는 `claude`를 실행해도
 동일한 scope의 Codenav MCP 서버를 공유해야 한다.
 
-이를 위해 실제 실행은 Codenav-aware launcher 또는 wrapper를 통과해야 한다.
-launcher는 다음을 보장한다.
+이를 위해 실제 실행은 zsh agent shim을 통해 preflight/cleanup adapter와
+Codenav-aware launcher를 통과해야 한다.
+
+zsh agent shim은 다음을 보장한다.
+
+- 기존 Codex/Claude session cleanup 정책을 유지한다.
+- 기존 Codex/Claude memory reset 정책을 유지한다.
+- 기존 preflight 화면에 `sessions delete/keep`, `memory reset`을 표시한다.
+- 사용자가 진행을 확인한 뒤 cleanup을 실행한다.
+- cleanup 후 Codenav-aware launcher를 호출한다.
+
+Codenav-aware launcher는 다음을 보장한다.
 
 - 현재 작업 디렉토리에서 정규화된 프로젝트 루트를 찾는다.
 - client type을 `codex` 또는 `claude`로 구분한다.
@@ -125,9 +164,15 @@ launcher는 다음을 보장한다.
 - child process 실행 중 heartbeat를 갱신한다.
 - child process 종료 시 lease를 제거한다.
 - lease 제거 후 같은 scope의 active lease가 0개이면 서버를 즉시 종료한다.
+- 대화형 child process 종료 시 기존 TUI row 스타일로 Codenav shutdown 통계를
+  출력한다. 통계에는 종료 전 session 수, 이번 종료로 닫은 lease 수, 남은
+  lease 수, scoped server 유지/종료 여부가 포함되어야 한다.
 - child process에는 검증된 live MCP URL만 주입한다.
 - launcher가 child process를 실행하기 전에 Codenav dashboard의 active project가
   해당 project root로 올바르게 표시되는지 확인한다.
+
+Codenav-aware launcher는 Codex/Claude session jsonl 정리나 memory 디렉터리 삭제를
+직접 수행하지 않는다. 이 cleanup 책임은 agent preflight/cleanup adapter에만 둔다.
 
 ## 피해야 할 상태
 
@@ -168,6 +213,6 @@ launcher는 다음을 보장한다.
 - heartbeat 주기와 timeout 값
 - server health check의 구체적 프로토콜
 - 기존 `tools/codenav_project.py`, `tools/codenav_watchdog.py` 삭제 및 대체 파일 구조
-- `codex`/`claude` wrapper를 PATH에 배치하는 방식
+- `~/.zshrc`에 둘 `codex()`/`claude()` agent shim 적용 방식
 - dotsync Codex config sanitizer의 세부 정책
 - 테스트 전략과 구현 순서
