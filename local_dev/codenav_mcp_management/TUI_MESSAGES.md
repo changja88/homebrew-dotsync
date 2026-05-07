@@ -10,7 +10,7 @@ The Python launcher renders a single ANSI box that updates in place across phase
   ────────────────────────────────────────────────────────────
   ✓ workspace   ~/Desktop/homebrew-dotsync
   ✓ codenav      managed by scoped launcher
-  ✓ codegraph    installed . run /codegraph . when you want a project graph
+  ✓ codegraph    installed
   ✓ context     codex
   ✓ cleanup     0 to delete . 103 to keep
   ✓ memory      0 files to reset

@@ -510,9 +510,9 @@ def _preflight_box() -> BoxModel:
     )
     codenav_item_status = "done" if codenav_status == "managed" else "warn"
     codegraph_value = (
-        "installed . run /codegraph . when you want a project graph"
+        "installed"
         if codegraph_status == "installed"
-        else "not installed . install codegraph, then run /codegraph ."
+        else "not installed . install codegraph, then run /codegraph when you want a project graph"
     )
     codegraph_item_status = "done" if codegraph_status == "installed" else "warn"
 
