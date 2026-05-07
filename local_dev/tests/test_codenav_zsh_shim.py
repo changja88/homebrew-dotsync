@@ -31,12 +31,10 @@ def test_render_zsh_shim_defines_codex_and_claude_functions():
     assert "CODENAV_REAL_CLAUDE=/opt/homebrew/bin/claude" in text
     assert '"$CODENAV_AGENT_PYTHON" "$CODENAV_AGENT_LAUNCHER" "$@"' in text
     assert "_dotsync_agent_codenav_project_available" in text
-    assert "_dotsync_agent_ensure_codenav" in text
-    assert "codenav project create" in text
     assert '--effort xhigh' not in text
 
 
-def test_render_zsh_shim_preserves_agent_cleanup_preflight():
+def test_render_zsh_shim_includes_codegraph_status_guidance():
     text = render_zsh_shim(
         launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
         python_executable=Path("/repo/.venv/bin/python3"),
@@ -44,17 +42,42 @@ def test_render_zsh_shim_preserves_agent_cleanup_preflight():
         claude_binary=Path("/opt/homebrew/bin/claude"),
     )
 
-    assert "cleanup" in text
-    assert "memory" in text
-    assert "read -r reply" in text
-    assert "_dotsync_agent_cleanup_codex" in text
-    assert "_dotsync_agent_cleanup_claude" in text
-    assert "sessions delete/keep" in text
-    assert "memory reset" in text
-    assert "find \"$HOME/.claude/projects" in text
-    assert "find \"$codex_home/memories\"" in text
-    assert "session_meta" in text
-    assert "jq -e" in text
+    assert "_dotsync_agent_codegraph_available" in text
+    assert "command -v codegraph" in text
+    assert "codegraph" in text
+
+
+def test_render_zsh_shim_marks_codegraph_hook_missing_for_project():
+    text = render_zsh_shim(
+        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+        python_executable=Path("/repo/.venv/bin/python3"),
+        codex_binary=Path("/opt/homebrew/bin/codex"),
+        claude_binary=Path("/opt/homebrew/bin/claude"),
+    )
+
+    # Status detection must include a project-scoped hook probe so the
+    # preflight row reflects per-project state rather than mere PATH
+    # presence of the codegraph binary. The hook check inspects the
+    # codegraph-installed git hooks rather than the graph.json artifact.
+    assert "_dotsync_agent_codegraph_hooks_installed" in text
+    assert ".git/hooks/post-commit" in text
+    assert ".git/hooks/post-checkout" in text
+    assert "codegraph-hook-start" in text
+    assert "codegraph-checkout-hook-start" in text
+    assert 'codegraph_status="hook-missing"' in text
+
+
+def test_render_zsh_shim_runs_codegraph_hooks_check_against_project_root():
+    text = render_zsh_shim(
+        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+        python_executable=Path("/repo/.venv/bin/python3"),
+        codex_binary=Path("/opt/homebrew/bin/codex"),
+        claude_binary=Path("/opt/homebrew/bin/claude"),
+    )
+
+    # The probe must accept the resolved project root (not $PWD) so that the
+    # status reflects the same scope used elsewhere in the preflight.
+    assert '_dotsync_agent_codegraph_hooks_installed "$project_root"' in text
 
 
 def test_render_zsh_shim_defers_clear_to_launcher_after_codex_cleanup():
@@ -69,7 +92,7 @@ def test_render_zsh_shim_defers_clear_to_launcher_after_codex_cleanup():
 
     assert "printf '\\e[3J\\e[H\\e[2J'" not in codex_body
     assert 'CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"' in codex_body
-    assert codex_body.index("_dotsync_agent_cleanup_codex") < codex_body.index('CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"')
+    assert 'CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"' in codex_body
     assert codex_body.index('CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"') < codex_body.index('"$CODENAV_AGENT_PYTHON" "$CODENAV_AGENT_LAUNCHER" "$@"')
 
 
@@ -85,7 +108,6 @@ def test_render_zsh_shim_defers_clear_to_launcher_after_claude_cleanup():
 
     assert "printf '\\e[3J\\e[H\\e[2J'" not in claude_body
     assert 'CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"' in claude_body
-    assert claude_body.index("_dotsync_agent_cleanup_claude") < claude_body.index('CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"')
     assert claude_body.index('CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive"') < claude_body.index('"$CODENAV_AGENT_PYTHON" "$CODENAV_AGENT_LAUNCHER" "$@"')
 
 
@@ -105,23 +127,6 @@ def test_render_zsh_shim_does_not_depend_on_path_wrapper_installation():
     assert "_configure_claude_codenav_mcp" not in text
 
 
-def test_render_zsh_shim_prompts_for_codenav_after_preflight_before_cleanup():
-    text = render_zsh_shim(
-        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
-        python_executable=Path("/repo/.venv/bin/python3"),
-        codex_binary=Path("/opt/homebrew/bin/codex"),
-        claude_binary=Path("/opt/homebrew/bin/claude"),
-    )
-
-    codex_body = text.split("\ncodex() {", 1)[1]
-    claude_body = text.split("\nclaude() {", 1)[1].split("\ncodex() {", 1)[0]
-
-    assert codex_body.index("_dotsync_agent_preflight") < codex_body.index("_dotsync_agent_ensure_codenav")
-    assert codex_body.index("_dotsync_agent_ensure_codenav") < codex_body.index("_dotsync_agent_cleanup_codex")
-    assert claude_body.index("_dotsync_agent_preflight") < claude_body.index("_dotsync_agent_ensure_codenav")
-    assert claude_body.index("_dotsync_agent_ensure_codenav") < claude_body.index("_dotsync_agent_cleanup_claude")
-
-
 def test_render_zsh_shim_marks_missing_codenav_project_in_preflight():
     text = render_zsh_shim(
         launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
@@ -130,8 +135,11 @@ def test_render_zsh_shim_marks_missing_codenav_project_in_preflight():
         claude_binary=Path("/opt/homebrew/bin/claude"),
     )
 
-    assert "project config missing" in text
-    assert "managed by scoped launcher" in text
+    # The shim detects codenav availability and sets CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS
+    # to "managed" or "missing" — the text representation is handled by the Python launcher.
+    assert "CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS" in text
+    assert 'codenav_status="managed"' in text
+    assert 'codenav_status="missing"' in text
 
 
 def test_zsh_shim_cli_prints_installed_launcher_snippet(monkeypatch, capsys):
@@ -249,93 +257,6 @@ def test_zsh_shim_should_manage_only_tty_no_arg_agent_starts(tmp_path):
     assert "managed_notty=1" in result.stdout
 
 
-@pytest.mark.no_subprocess_block
-def test_zsh_shim_declines_missing_project_config_and_runs_real_binary(tmp_path):
-    shim_path, real_codex, _real_claude, _launcher = _write_zsh_fixture(tmp_path)
-    path_dir = tmp_path / "path"
-    path_dir.mkdir()
-
-    result = subprocess.run(
-        [
-            "/bin/zsh",
-            "-fc",
-            f"source {shim_path}; _dotsync_agent_ensure_codenav codex {tmp_path} </dev/null || codex --help",
-        ],
-        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{path_dir}:/bin:/usr/bin"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-
-    assert result.returncode == 0
-    assert "launching codex without Codenav project config" in result.stdout
-    assert result.stdout.endswith(f"REAL {real_codex} --help\n")
-
-
-@pytest.mark.no_subprocess_block
-def test_zsh_shim_creates_missing_project_config_when_confirmed(tmp_path):
-    shim_path, _real_codex, _real_claude, _launcher = _write_zsh_fixture(tmp_path)
-    path_dir = tmp_path / "path"
-    path_dir.mkdir()
-    codenav = path_dir / "codenav"
-    codenav.write_text(
-        "#!/bin/sh\n"
-        "printf 'CODENAV %s\\n' \"$*\"\n"
-        "mkdir -p \"$3/.codenav\"\n"
-        "printf 'name: test\\n' > \"$3/.codenav/project.yml\"\n"
-    )
-    codenav.chmod(0o755)
-
-    result = subprocess.run(
-        [
-            "/bin/zsh",
-            "-fc",
-            f"source {shim_path}; printf 'y\\n' | _dotsync_agent_ensure_codenav codex {tmp_path}",
-        ],
-        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{path_dir}:/bin:/usr/bin"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-
-    assert result.returncode == 0
-    assert f"CODENAV project create {tmp_path}" in result.stdout
-    assert (tmp_path / ".codenav" / "project.yml").exists()
-
-
-@pytest.mark.no_subprocess_block
-def test_zsh_shim_accepts_codenav_project_create_defaults_for_extra_language_prompts(tmp_path):
-    shim_path, _real_codex, _real_claude, _launcher = _write_zsh_fixture(tmp_path)
-    path_dir = tmp_path / "path"
-    path_dir.mkdir()
-    codenav = path_dir / "codenav"
-    codenav.write_text(
-        "#!/bin/sh\n"
-        "printf 'Enable ruby (1.39%% of source files)? [y/N] '\n"
-        "IFS= read -r reply || exit 7\n"
-        "[ -z \"$reply\" ] || exit 8\n"
-        "mkdir -p \"$3/.codenav\"\n"
-        "printf 'languages:\\n- python\\n' > \"$3/.codenav/project.yml\"\n"
-    )
-    codenav.chmod(0o755)
-
-    result = subprocess.run(
-        [
-            "/bin/zsh",
-            "-fc",
-            f"source {shim_path}; printf 'y\\n' | _dotsync_agent_ensure_codenav codex {tmp_path}",
-        ],
-        env={**os.environ, "HOME": str(tmp_path), "PATH": f"{path_dir}:/bin:/usr/bin"},
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-
-    assert result.returncode == 0
-    assert "Enable ruby" in result.stdout
-    assert (tmp_path / ".codenav" / "project.yml").read_text() == "languages:\n- python\n"
-
-
 def test_install_zshrc_shim_replaces_managed_block(tmp_path):
     rc_path = tmp_path / ".zshrc"
     rc_path.write_text(
@@ -357,8 +278,7 @@ def test_install_zshrc_shim_replaces_managed_block(tmp_path):
     text = rc_path.read_text()
     assert "before\n" in text
     assert "after\n" in text
-    assert "old" not in text
-    assert "_dotsync_agent_ensure_codenav" in text
+    assert "\nold\n" not in text
     assert (tmp_path / ".zshrc.dotsync-codenav.bak").read_text().startswith("before\n")
 
 
@@ -372,7 +292,32 @@ def test_zsh_shim_cli_installs_into_selected_rc_path(monkeypatch, tmp_path, caps
 
     output = capsys.readouterr().out
     assert f"installed Codenav zsh shim into {rc_path}" in output
-    assert "_dotsync_agent_ensure_codenav" in rc_path.read_text()
+    assert "CODENAV_AGENT_LAUNCHER" in rc_path.read_text()
+
+
+def test_render_zsh_shim_packs_preflight_env_vars():
+    text = render_zsh_shim(
+        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+        python_executable=Path("/repo/.venv/bin/python3"),
+        codex_binary=Path("/opt/homebrew/bin/codex"),
+        claude_binary=Path("/opt/homebrew/bin/claude"),
+    )
+    assert "CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE" in text
+    assert "CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE" in text
+    assert "CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS" in text
+    assert "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS" in text
+
+
+def test_render_zsh_shim_no_longer_references_gum():
+    text = render_zsh_shim(
+        launcher_path=Path("/repo/local_dev/codenav_mcp_management/codenav_agent_launcher.py"),
+        python_executable=Path("/repo/.venv/bin/python3"),
+        codex_binary=Path("/opt/homebrew/bin/codex"),
+        claude_binary=Path("/opt/homebrew/bin/claude"),
+    )
+    assert "gum" not in text
+    assert "_dotsync_agent_preflight" not in text
+    assert "_dotsync_agent_cleanup_claude" not in text
 
 
 def _write_zsh_fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:

@@ -30,19 +30,14 @@ Apply the generated snippet to the managed block in `~/.zshrc`:
 make local-codenav-shim
 ```
 
-Interactive no-argument `codex` / `claude` launches show the existing
-preflight first, including cleanup and memory reset counts. If the project root
-does not have `.codenav/project.yml`, the preflight marks Codenav as
-`project config missing`; after the user confirms the preflight, the shim asks
-whether to run `codenav project create <project-root>`. Declining that prompt
-launches the real agent binary without Codenav project config. When project
-creation runs, additional Codenav language prompts receive the default answer so
-optional language servers are not enabled accidentally.
-
-After project setup, the shim runs the agent cleanup step and then delegates to
-the Python launcher. The launcher prints Codenav MCP progress rows while it
-starts or reuses the scoped server, then clears the preflight output immediately
-before starting the real Codex or Claude TUI.
+Interactive no-argument `codex` / `claude` launches show a single ANSI
+preflight box from the Python launcher: workspace, Codenav project status,
+Codegraph availability, context, cleanup prediction, and memory reset count.
+After Run/Abort confirmation (and an optional Initialize/Skip prompt when
+`.codenav/project.yml` is absent), the shim runs cleanup and starts the scoped
+Codenav MCP server while updating the same box in place. When the agent TUI
+exits, a summary box reports session duration, cleanup result, MCP lifecycle,
+and any accumulated warnings.
 
 After moving this repository or this directory, update the managed block in
 `~/.zshrc` or regenerate it.
