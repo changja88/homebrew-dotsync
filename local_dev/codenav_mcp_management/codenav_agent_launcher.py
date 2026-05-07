@@ -512,8 +512,8 @@ def _preflight_box() -> BoxModel:
     if codegraph_status == "installed":
         codegraph_value = "initialized"
         codegraph_item_status = "done"
-    elif codegraph_status == "not-initialized":
-        codegraph_value = "not initialized . run /codegraph to build the project graph"
+    elif codegraph_status == "hook-missing":
+        codegraph_value = "hooks not installed . run \"codegraph hook install\""
         codegraph_item_status = "warn"
     else:
         codegraph_value = (
@@ -547,10 +547,26 @@ def _preflight_box() -> BoxModel:
     return BoxModel(phase="preflight", title=client, items=items)
 
 
+def _codegraph_hook_install(project_root: Path) -> int:
+    """Run `codegraph hook install` for the given project root.
+
+    Returns the exit code. 2 indicates codegraph is not on PATH.
+    """
+    if shutil.which("codegraph") is None:
+        return 2
+    proc = subprocess.run(
+        ["codegraph", "hook", "install"],
+        cwd=str(project_root),
+        check=False,
+    )
+    return proc.returncode
+
+
 def _run_preflight_v2(
     *,
     stream: TextIO | None = None,
     input_fn: Callable[[], str] = input,
+    install_codegraph_hooks: Callable[[Path], int] | None = None,
 ) -> int:
     """Run the v2 preflight phase with confirmation prompt.
 
@@ -560,9 +576,32 @@ def _run_preflight_v2(
     if os.environ.get("CODENAV_AGENT_INTERACTIVE") != "1":
         return 0
     out = stream if stream is not None else sys.stdout
+    install_fn = install_codegraph_hooks or _codegraph_hook_install
     renderer = BoxRenderer(stream=out)
     model = _preflight_box()
     renderer.draw(model)
+
+    codegraph_status = os.environ.get("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS", "installed")
+    if codegraph_status == "hook-missing":
+        if confirm(
+            "Install codegraph hooks for this project?",
+            default=True,
+            stream=out,
+            input_fn=input_fn,
+        ):
+            project_root = Path(
+                os.environ.get("CODENAV_AGENT_PROJECT_ROOT", ".")
+            ).resolve()
+            rc = install_fn(project_root)
+            codegraph_item = next(item for item in model.items if item.id == "codegraph")
+            if rc == 0:
+                codegraph_item.status = "done"
+                codegraph_item.value = "initialized"
+            else:
+                codegraph_item.status = "warn"
+                codegraph_item.value = f"hook install failed (exit {rc})"
+            renderer.draw(model)
+
     if not confirm(
         f"Run {model.title}?",
         default=True,

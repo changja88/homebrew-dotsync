@@ -25,6 +25,18 @@ When `.codenav/project.yml` is absent, the preflight marks Codenav as `warn` and
   > Initialize Codenav for this project? [y/N]
 ```
 
+When `codegraph` is on PATH but the project's git hooks haven't been installed,
+the preflight marks the codegraph row as `warn` and an extra prompt appears
+before the `Run` confirmation:
+
+```
+  > Install codegraph hooks for this project? [Y/n]
+```
+
+Accepting runs `codegraph hook install` from the project root and updates the
+codegraph row to `initialized` in place; declining leaves the row as
+`hooks not installed`.
+
 ## Launch-prep
 
 After the preflight confirmation (and optional Codenav initialization), the box updates:
