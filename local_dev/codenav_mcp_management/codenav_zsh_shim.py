@@ -92,6 +92,12 @@ _dotsync_agent_codegraph_available() {
   command -v codegraph >/dev/null 2>&1
 }
 
+_dotsync_agent_codegraph_initialized() {
+  local project_root="$1"
+
+  [[ -f "$project_root/codegraph-out/graph.json" ]]
+}
+
 claude() {
   local interactive=0
   [[ -t 0 && -t 1 ]] && interactive=1
@@ -120,7 +126,11 @@ claude() {
   local codenav_status="managed"
   _dotsync_agent_codenav_project_available "$project_root" || codenav_status="missing"
   local codegraph_status="installed"
-  _dotsync_agent_codegraph_available || codegraph_status="missing"
+  if ! _dotsync_agent_codegraph_available; then
+    codegraph_status="missing"
+  elif ! _dotsync_agent_codegraph_initialized "$project_root"; then
+    codegraph_status="not-initialized"
+  fi
 
   CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE="$cleanup_phrase" \
   CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE="$memory_phrase" \
@@ -183,7 +193,11 @@ codex() {
   local codenav_status="managed"
   _dotsync_agent_codenav_project_available "$project_root" || codenav_status="missing"
   local codegraph_status="installed"
-  _dotsync_agent_codegraph_available || codegraph_status="missing"
+  if ! _dotsync_agent_codegraph_available; then
+    codegraph_status="missing"
+  elif ! _dotsync_agent_codegraph_initialized "$project_root"; then
+    codegraph_status="not-initialized"
+  fi
 
   CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE="$cleanup_phrase" \
   CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE="$memory_phrase" \

@@ -509,12 +509,17 @@ def _preflight_box() -> BoxModel:
         else "project config missing"
     )
     codenav_item_status = "done" if codenav_status == "managed" else "warn"
-    codegraph_value = (
-        "installed"
-        if codegraph_status == "installed"
-        else "not installed . install codegraph, then run /codegraph when you want a project graph"
-    )
-    codegraph_item_status = "done" if codegraph_status == "installed" else "warn"
+    if codegraph_status == "installed":
+        codegraph_value = "initialized"
+        codegraph_item_status = "done"
+    elif codegraph_status == "not-initialized":
+        codegraph_value = "not initialized . run /codegraph to build the project graph"
+        codegraph_item_status = "warn"
+    else:
+        codegraph_value = (
+            "not installed . install codegraph, then run /codegraph when you want a project graph"
+        )
+        codegraph_item_status = "warn"
 
     items = [
         Item(
