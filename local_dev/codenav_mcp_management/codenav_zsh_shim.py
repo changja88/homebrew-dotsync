@@ -431,6 +431,28 @@ claude() {
   local codegraph_state="${codegraph_info%%|*}"
   local codegraph_phrase="${codegraph_info#*|}"
 
+  if [[ "${CODENAV_AGENT_TUI:-}" == "v2" ]]; then
+    local cleanup_phrase="${deleted} to delete . ${kept} to keep"
+    local memory_phrase="${mem_deleted} files to reset"
+    local codenav_status_v2="managed"
+    _dotsync_agent_codenav_project_available "$project_root" || codenav_status_v2="missing"
+    local codegraph_status_v2="installed"
+    _dotsync_agent_codegraph_available || codegraph_status_v2="missing"
+
+    CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE="$cleanup_phrase" \
+    CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE="$memory_phrase" \
+    CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS="$codenav_status_v2" \
+    CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS="$codegraph_status_v2" \
+    CODENAV_AGENT_CLIENT=claude \
+    CODENAV_AGENT_QUIET=1 \
+    CODENAV_AGENT_INTERACTIVE="$interactive" \
+    CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive" \
+    CODENAV_AGENT_PROJECT_ROOT="$project_root" \
+    CODENAV_REAL_CLAUDE=__CLAUDE_BINARY__ \
+    "$CODENAV_AGENT_PYTHON" "$CODENAV_AGENT_LAUNCHER" "$@"
+    return $?
+  fi
+
   if (( interactive )); then
     _dotsync_agent_preflight 141 "claude" "$project_root" \
       "sessions total=${total} delete=${deleted} keep=${kept}" \
@@ -507,6 +529,33 @@ codex() {
   local codegraph_info="$(_dotsync_agent_codegraph_preflight_state)"
   local codegraph_state="${codegraph_info%%|*}"
   local codegraph_phrase="${codegraph_info#*|}"
+
+  if [[ "${CODENAV_AGENT_TUI:-}" == "v2" ]]; then
+    local cleanup_phrase=""
+    if [[ "$session_line" == "sessions scan=skip"* ]]; then
+      cleanup_phrase="scan skipped (jq missing)"
+    else
+      cleanup_phrase="${deleted} to delete . ${kept} to keep"
+    fi
+    local memory_phrase="${mem_deleted} files to reset"
+    local codenav_status_v2="managed"
+    _dotsync_agent_codenav_project_available "$project_root" || codenav_status_v2="missing"
+    local codegraph_status_v2="installed"
+    _dotsync_agent_codegraph_available || codegraph_status_v2="missing"
+
+    CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE="$cleanup_phrase" \
+    CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE="$memory_phrase" \
+    CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS="$codenav_status_v2" \
+    CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS="$codegraph_status_v2" \
+    CODENAV_AGENT_CLIENT=codex \
+    CODENAV_AGENT_QUIET=1 \
+    CODENAV_AGENT_INTERACTIVE="$interactive" \
+    CODENAV_AGENT_CLEAR_BEFORE_CHILD="$interactive" \
+    CODENAV_AGENT_PROJECT_ROOT="$project_root" \
+    CODENAV_REAL_CODEX=__CODEX_BINARY__ \
+    "$CODENAV_AGENT_PYTHON" "$CODENAV_AGENT_LAUNCHER" "$@"
+    return $?
+  fi
 
   if (( interactive )); then
     _dotsync_agent_preflight 081 "codex" "$project_root" \
