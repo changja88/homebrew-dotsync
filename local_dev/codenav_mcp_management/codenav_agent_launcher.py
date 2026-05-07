@@ -510,7 +510,7 @@ def _preflight_box() -> BoxModel:
     )
     codenav_item_status = "done" if codenav_status == "managed" else "warn"
     if codegraph_status == "installed":
-        codegraph_value = "initialized"
+        codegraph_value = "initialized . post-commit + post-checkout hooks installed"
         codegraph_item_status = "done"
     elif codegraph_status == "hook-missing":
         codegraph_value = "hooks not installed . run \"codegraph hook install\""
@@ -596,7 +596,7 @@ def _run_preflight_v2(
             codegraph_item = next(item for item in model.items if item.id == "codegraph")
             if rc == 0:
                 codegraph_item.status = "done"
-                codegraph_item.value = "initialized"
+                codegraph_item.value = "initialized . post-commit + post-checkout hooks installed"
             else:
                 codegraph_item.status = "warn"
                 codegraph_item.value = f"hook install failed (exit {rc})"
