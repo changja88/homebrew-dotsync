@@ -495,6 +495,41 @@ def _short_path(path: str) -> str:
     return path
 
 
+def _codegraph_global_value(client: str, status: str) -> tuple[str, str]:
+    """Return (value, item_status) for the codegraph global preflight row."""
+    if status == "installed":
+        if client == "claude":
+            return "user skill at ~/.claude/skills/codegraph", "done"
+        return "user skill at ~/.agents/skills/codegraph", "done"
+    cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
+    return f'not installed . run "{cmd}"', "warn"
+
+
+def _codegraph_graph_value(client: str, status: str) -> tuple[str, str]:
+    """Return (value, item_status) for the codegraph graph preflight row."""
+    if status == "built":
+        return "codegraph-out/graph.json present", "done"
+    invocation = "/codegraph ." if client == "claude" else "$codegraph ."
+    return f'no graph . run "{invocation}" in your agent session', "warn"
+
+
+def _codegraph_integration_value(client: str, status: str) -> tuple[str, str]:
+    """Return (value, item_status) for the codegraph integration preflight row."""
+    if status == "installed":
+        if client == "claude":
+            return "CLAUDE.md + .claude/settings.json registered", "done"
+        return "AGENTS.md + .codex/hooks.json registered", "done"
+    cmd = "codegraph claude install" if client == "claude" else "codegraph codex install"
+    return f'not configured . run "{cmd}"', "warn"
+
+
+def _codegraph_hook_value(status: str) -> tuple[str, str]:
+    """Return (value, item_status) for the codegraph hook preflight row."""
+    if status == "installed":
+        return "post-commit + post-checkout hooks installed", "done"
+    return 'hooks not installed . run "codegraph hook install"', "warn"
+
+
 def _preflight_box() -> BoxModel:
     """Build a BoxModel for the v2 preflight phase."""
     client = os.environ.get("CODENAV_AGENT_CLIENT", "codex")
@@ -502,7 +537,19 @@ def _preflight_box() -> BoxModel:
     cleanup_value = os.environ.get("CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE", "")
     memory_value = os.environ.get("CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE", "")
     codenav_status = os.environ.get("CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS", "managed")
-    codegraph_status = os.environ.get("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS", "installed")
+
+    global_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "installed"
+    )
+    graph_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS", "built"
+    )
+    integration_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "installed"
+    )
+    hook_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed"
+    )
 
     codenav_value = (
         "managed by scoped launcher"
@@ -510,17 +557,13 @@ def _preflight_box() -> BoxModel:
         else "project config missing"
     )
     codenav_item_status = "done" if codenav_status == "managed" else "warn"
-    if codegraph_status == "installed":
-        codegraph_value = "initialized . post-commit + post-checkout hooks installed"
-        codegraph_item_status = "done"
-    elif codegraph_status == "hook-missing":
-        codegraph_value = "hooks not installed . run \"codegraph hook install\""
-        codegraph_item_status = "warn"
-    else:
-        codegraph_value = (
-            "not installed . install codegraph, then run /codegraph when you want a project graph"
-        )
-        codegraph_item_status = "warn"
+
+    global_value, global_item_status = _codegraph_global_value(client, global_status)
+    graph_value, graph_item_status = _codegraph_graph_value(client, graph_status)
+    integration_value, integration_item_status = _codegraph_integration_value(
+        client, integration_status
+    )
+    hook_value, hook_item_status = _codegraph_hook_value(hook_status)
 
     items = [
         Item(
@@ -531,10 +574,28 @@ def _preflight_box() -> BoxModel:
         ),
         Item(id="codenav", label="codenav", value=codenav_value, status=codenav_item_status),
         Item(
-            id="codegraph",
-            label="codegraph",
-            value=codegraph_value,
-            status=codegraph_item_status,
+            id="codegraph-global",
+            label="codegraph global",
+            value=global_value,
+            status=global_item_status,
+        ),
+        Item(
+            id="codegraph-graph",
+            label="codegraph graph",
+            value=graph_value,
+            status=graph_item_status,
+        ),
+        Item(
+            id="codegraph-integration",
+            label="codegraph integration",
+            value=integration_value,
+            status=integration_item_status,
+        ),
+        Item(
+            id="codegraph-hook",
+            label="codegraph hook",
+            value=hook_value,
+            status=hook_item_status,
         ),
         Item(
             id="context",
@@ -563,10 +624,42 @@ def _codegraph_hook_install(project_root: Path) -> int:
     return proc.returncode
 
 
+def _codegraph_global_install(client: str) -> int:
+    """Run `codegraph install` (or `codegraph install --platform codex`) for the user.
+
+    Returns the exit code. 2 indicates codegraph is not on PATH.
+    """
+    if shutil.which("codegraph") is None:
+        return 2
+    cmd = ["codegraph", "install"]
+    if client == "codex":
+        cmd.extend(["--platform", "codex"])
+    proc = subprocess.run(cmd, check=False)
+    return proc.returncode
+
+
+def _codegraph_integration_install(project_root: Path, client: str) -> int:
+    """Run `codegraph {claude,codex} install` inside the project.
+
+    Returns the exit code. 2 indicates codegraph is not on PATH.
+    """
+    if shutil.which("codegraph") is None:
+        return 2
+    subcommand = "claude" if client == "claude" else "codex"
+    proc = subprocess.run(
+        ["codegraph", subcommand, "install"],
+        cwd=str(project_root),
+        check=False,
+    )
+    return proc.returncode
+
+
 def _run_preflight_v2(
     *,
     stream: TextIO | None = None,
     input_fn: Callable[[], str] | None = None,
+    install_codegraph_global: Callable[[str], int] | None = None,
+    install_codegraph_integration: Callable[[Path, str], int] | None = None,
     install_codegraph_hooks: Callable[[Path], int] | None = None,
 ) -> int:
     """Run the v2 preflight phase with confirmation prompt.
@@ -577,30 +670,85 @@ def _run_preflight_v2(
     if os.environ.get("CODENAV_AGENT_INTERACTIVE") != "1":
         return 0
     out = stream if stream is not None else sys.stdout
-    install_fn = install_codegraph_hooks or _codegraph_hook_install
+    install_global_fn = install_codegraph_global or _codegraph_global_install
+    install_integration_fn = install_codegraph_integration or _codegraph_integration_install
+    install_hook_fn = install_codegraph_hooks or _codegraph_hook_install
+
+    client = os.environ.get("CODENAV_AGENT_CLIENT", "codex")
+    project_root = Path(os.environ.get("CODENAV_AGENT_PROJECT_ROOT", ".")).resolve()
+
     renderer = BoxRenderer(stream=out)
     model = _preflight_box()
     renderer.draw(model)
 
-    codegraph_status = os.environ.get("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_STATUS", "installed")
-    if codegraph_status == "hook-missing":
+    global_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "installed"
+    )
+    if global_status == "missing":
+        cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
+        if confirm(
+            f"Run `{cmd}` to install the codegraph skill globally?",
+            default=True,
+            stream=out,
+            input_fn=input_fn,
+        ):
+            rc = install_global_fn(client)
+            item = next(i for i in model.items if i.id == "codegraph-global")
+            if rc == 0:
+                item.status = "done"
+                if client == "claude":
+                    item.value = "user skill at ~/.claude/skills/codegraph"
+                else:
+                    item.value = "user skill at ~/.agents/skills/codegraph"
+            else:
+                item.status = "warn"
+                item.value = f"global install failed (exit {rc})"
+            renderer.draw(model)
+
+    integration_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "installed"
+    )
+    if integration_status == "missing":
+        cmd = (
+            "codegraph claude install" if client == "claude" else "codegraph codex install"
+        )
+        if confirm(
+            f"Run `{cmd}` to wire codegraph into this project?",
+            default=True,
+            stream=out,
+            input_fn=input_fn,
+        ):
+            rc = install_integration_fn(project_root, client)
+            item = next(i for i in model.items if i.id == "codegraph-integration")
+            if rc == 0:
+                item.status = "done"
+                if client == "claude":
+                    item.value = "CLAUDE.md + .claude/settings.json registered"
+                else:
+                    item.value = "AGENTS.md + .codex/hooks.json registered"
+            else:
+                item.status = "warn"
+                item.value = f"integration install failed (exit {rc})"
+            renderer.draw(model)
+
+    hook_status = os.environ.get(
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed"
+    )
+    if hook_status == "missing":
         if confirm(
             "Install codegraph hooks for this project?",
             default=True,
             stream=out,
             input_fn=input_fn,
         ):
-            project_root = Path(
-                os.environ.get("CODENAV_AGENT_PROJECT_ROOT", ".")
-            ).resolve()
-            rc = install_fn(project_root)
-            codegraph_item = next(item for item in model.items if item.id == "codegraph")
+            rc = install_hook_fn(project_root)
+            item = next(i for i in model.items if i.id == "codegraph-hook")
             if rc == 0:
-                codegraph_item.status = "done"
-                codegraph_item.value = "initialized . post-commit + post-checkout hooks installed"
+                item.status = "done"
+                item.value = "post-commit + post-checkout hooks installed"
             else:
-                codegraph_item.status = "warn"
-                codegraph_item.value = f"hook install failed (exit {rc})"
+                item.status = "warn"
+                item.value = f"hook install failed (exit {rc})"
             renderer.draw(model)
 
     if not confirm(
