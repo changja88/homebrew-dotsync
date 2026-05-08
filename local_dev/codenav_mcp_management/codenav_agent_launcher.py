@@ -539,16 +539,16 @@ def _preflight_box() -> BoxModel:
     codenav_status = os.environ.get("CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS", "managed")
 
     global_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "unknown"
     )
     graph_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS", "built"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS", "unknown"
     )
     integration_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "unknown"
     )
     hook_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "unknown"
     )
 
     codenav_value = (
@@ -682,7 +682,7 @@ def _run_preflight_v2(
     renderer.draw(model)
 
     global_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "unknown"
     )
     if global_status == "missing":
         cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
@@ -706,7 +706,7 @@ def _run_preflight_v2(
             renderer.draw(model)
 
     integration_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "unknown"
     )
     if integration_status == "missing":
         cmd = (
@@ -732,7 +732,7 @@ def _run_preflight_v2(
             renderer.draw(model)
 
     hook_status = os.environ.get(
-        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed"
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "unknown"
     )
     if hook_status == "missing":
         if confirm(

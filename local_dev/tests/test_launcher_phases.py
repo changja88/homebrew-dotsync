@@ -52,6 +52,34 @@ def _set_codegraph_env(monkeypatch, *, global_="installed", graph="built",
     monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", hook)
 
 
+def test_v2_preflight_marks_all_codegraph_rows_warn_when_env_missing(monkeypatch):
+    """When the shim does not export status env vars, the launcher must not
+    silently render ✓. Treating "no info" as "installed" hides real issues —
+    e.g. running codex outside any project showed all four rows green even
+    though codegraph-out/, AGENTS.md, and .codex/hooks.json did not exist.
+    """
+    monkeypatch.setenv("CODENAV_AGENT_CLIENT", "codex")
+    monkeypatch.setenv("CODENAV_AGENT_PROJECT_ROOT", "/repo")
+    monkeypatch.setenv("CODENAV_AGENT_INTERACTIVE", "1")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CLEANUP_VALUE", "0 to delete . 0 to keep")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_MEMORY_VALUE", "0 files to reset")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS", "managed")
+    for var in (
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS",
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS",
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS",
+        "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    box = launcher._preflight_box()
+    rows = {item.id: item for item in box.items}
+    assert rows["codegraph-global"].status == "warn"
+    assert rows["codegraph-graph"].status == "warn"
+    assert rows["codegraph-integration"].status == "warn"
+    assert rows["codegraph-hook"].status == "warn"
+
+
 def test_v2_preflight_renders_box_with_cleanup_and_codenav(monkeypatch):
     monkeypatch.setenv("CODENAV_AGENT_CLIENT", "codex")
     monkeypatch.setenv("CODENAV_AGENT_PROJECT_ROOT", "/repo")
