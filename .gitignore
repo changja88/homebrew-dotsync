@@ -88,6 +88,9 @@ docs/superpowers/
 
 # --- Local agent/tool state ---------------------------------------------
 .codenav/
+codegraph-out/cache/
+codegraph-out/manifest.json
+codegraph-out/cost.json
 
 # --- dotsync's own dogfooding (keep developer's local sync state out of git)
 dotsync.toml
