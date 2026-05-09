@@ -400,7 +400,7 @@ def _main_v2(args: list[str]) -> int:
     codenav_state = _run_codenav_init_v2() if interactive else "managed"
 
     if interactive:
-        rc = _run_preflight_v2()
+        rc = _run_preflight_v2(codenav_state=codenav_state)
         if rc != 0:
             return rc
 
@@ -668,11 +668,17 @@ def _run_preflight_v2(
     *,
     stream: TextIO | None = None,
     input_fn: Callable[[], str] | None = None,
+    codenav_state: str = "managed",
     install_codegraph_global: Callable[[str], int] | None = None,
     install_codegraph_integration: Callable[[Path, str], int] | None = None,
     install_codegraph_hooks: Callable[[Path], int] | None = None,
 ) -> int:
     """Run the v2 preflight phase with confirmation prompt.
+
+    ``codenav_state`` is the result returned by ``_run_codenav_init_v2``
+    (one of ``managed``/``created``/``skipped``/``failed``). It feeds the
+    integration prompt's dynamic default — codegraph integration only
+    defaults to Yes when both Codenav and codegraph-global are in place.
 
     Returns:
         0 if interactive mode is off or user confirms, 130 if user aborts.
@@ -694,16 +700,18 @@ def _run_preflight_v2(
     global_status = os.environ.get(
         "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "unknown"
     )
+    global_done = global_status not in {"missing", "unknown"}
     if global_status == "missing":
         cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
         if confirm(
             f"Run `{cmd}` to install the codegraph skill globally?",
-            default=True,
+            default=False,
             stream=out,
             input_fn=input_fn,
         ):
             rc = install_global_fn(client)
             if rc == 0:
+                global_done = True
                 if client == "claude":
                     _emit("codegraph global", "user skill at ~/.claude/skills/codegraph", ok=True)
                 else:
@@ -719,9 +727,11 @@ def _run_preflight_v2(
         cmd = (
             "codegraph claude install" if client == "claude" else "codegraph codex install"
         )
+        codenav_done = codenav_state in {"managed", "created"}
+        integration_default = codenav_done and global_done
         if confirm(
             f"Run `{cmd}` to wire codegraph into this project?",
-            default=True,
+            default=integration_default,
             stream=out,
             input_fn=input_fn,
         ):
@@ -838,7 +848,7 @@ def _run_codenav_init_v2(
 
     if not confirm(
         "Initialize Codenav for this project?",
-        default=True,
+        default=False,
         stream=out,
         input_fn=input_fn,
     ):
