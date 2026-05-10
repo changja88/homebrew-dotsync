@@ -10,6 +10,10 @@ from local_dev.codenav_mcp_management.codenav_mcp.health import process_identity
 from local_dev.codenav_mcp_management.codenav_mcp.paths import Scope, codenav_context_for
 
 
+class ProcessScanError(RuntimeError):
+    """Raised when the process table cannot be scanned."""
+
+
 @dataclass(frozen=True, slots=True)
 class CodenavMcpProcess:
     """A parsed `codenav start-mcp-server` process."""
@@ -22,7 +26,16 @@ class CodenavMcpProcess:
 
 
 def list_codenav_mcp_processes() -> list[CodenavMcpProcess]:
-    """Return parseable Codenav MCP server processes."""
+    """Return parseable Codenav MCP server processes, or [] when ps is unavailable."""
+
+    try:
+        return scan_codenav_mcp_processes()
+    except ProcessScanError:
+        return []
+
+
+def scan_codenav_mcp_processes() -> list[CodenavMcpProcess]:
+    """Return parseable Codenav MCP server processes, raising when ps is unavailable."""
 
     try:
         proc = subprocess.run(
@@ -31,10 +44,10 @@ def list_codenav_mcp_processes() -> list[CodenavMcpProcess]:
             text=True,
             capture_output=True,
         )
-    except OSError:
-        return []
+    except OSError as exc:
+        raise ProcessScanError("failed to run ps") from exc
     if proc.returncode != 0:
-        return []
+        raise ProcessScanError(f"ps exited with {proc.returncode}")
     processes: list[CodenavMcpProcess] = []
     for line in proc.stdout.splitlines():
         pid_text, _, command = line.strip().partition(" ")
