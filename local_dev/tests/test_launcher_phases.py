@@ -1913,6 +1913,70 @@ def test_codegraph_cli_install_phase_passes_stream_to_default_installer(monkeypa
     assert seen["stream"] is out
 
 
+# --- install prompt wording -----------------------------------------------------
+#
+# 설치 제안 프롬프트는 "상태(없음) → 질문 → (명령어)" 순서로 읽힌다.
+# 명령어가 문장 주어처럼 먼저 나오지 않는다.
+
+
+def test_codenav_cli_install_prompt_states_missing_before_command(monkeypatch):
+    monkeypatch.setattr(launcher, "codenav_server_command",
+                        lambda: None, raising=False)
+    out = io.StringIO()
+    answers = iter(["n"])
+    launcher._run_codenav_cli_install_v2(stream=out, input_fn=lambda: next(answers))
+    text = _strip_ansi(out.getvalue())
+    assert "codenav CLI is not installed" in text
+    assert (text.index("codenav CLI is not installed")
+            < text.index("uv tool install --from"))
+
+
+def test_codegraph_cli_install_prompt_states_missing_before_command(monkeypatch):
+    monkeypatch.setattr(launcher, "codegraph_command",
+                        lambda: None, raising=False)
+    out = io.StringIO()
+    answers = iter(["n"])
+    launcher._run_codegraph_cli_install_v2(stream=out, input_fn=lambda: next(answers))
+    text = _strip_ansi(out.getvalue())
+    assert "codegraph CLI is not installed" in text
+    assert (text.index("codegraph CLI is not installed")
+            < text.index("uv tool install codegraphy"))
+
+
+def test_codegraph_global_install_prompt_states_missing_before_command(monkeypatch):
+    monkeypatch.setenv("CODENAV_AGENT_CLIENT", "codex")
+    monkeypatch.setenv("CODENAV_AGENT_PROJECT_ROOT", "/repo")
+    monkeypatch.setenv("CODENAV_AGENT_INTERACTIVE", "1")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "missing")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS", "built")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "installed")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed")
+    out = io.StringIO()
+    answers = iter(["n"])
+    launcher._run_preflight_v2(stream=out, input_fn=lambda: next(answers))
+    text = _strip_ansi(out.getvalue())
+    assert "codegraph global skill is not installed" in text
+    assert (text.index("codegraph global skill is not installed")
+            < text.index("codegraph install --platform codex"))
+
+
+def test_codegraph_integration_prompt_states_missing_before_command(monkeypatch):
+    monkeypatch.setenv("CODENAV_AGENT_CLIENT", "codex")
+    monkeypatch.setenv("CODENAV_AGENT_PROJECT_ROOT", "/repo")
+    monkeypatch.setenv("CODENAV_AGENT_INTERACTIVE", "1")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "installed")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS", "built")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS", "missing")
+    monkeypatch.setenv("CODENAV_AGENT_PREFLIGHT_CODEGRAPH_HOOK_STATUS", "installed")
+    out = io.StringIO()
+    answers = iter(["n"])
+    launcher._run_preflight_v2(stream=out, input_fn=lambda: next(answers))
+    text = _strip_ansi(out.getvalue())
+    assert "codegraph is not wired into this project" in text
+    assert (text.index("codegraph is not wired into this project")
+            < text.index("codegraph codex install"))
+
+
 def test_v2_main_runs_codenav_cli_phase_before_init(monkeypatch, tmp_path):
     monkeypatch.setenv("CODENAV_AGENT_CLIENT", "codex")
     monkeypatch.setenv("CODENAV_AGENT_PROJECT_ROOT", str(tmp_path))

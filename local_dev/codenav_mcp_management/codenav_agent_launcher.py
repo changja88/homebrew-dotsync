@@ -804,7 +804,8 @@ def _run_codenav_cli_install_v2(
         out.flush()
         return "unavailable"
     if not confirm(
-        f"Run `{_display_uv_command(install_cmd)}` to install the codenav CLI?",
+        "codenav CLI is not installed — install it? "
+        f"({_display_uv_command(install_cmd)})",
         default=True,
         stream=out,
         input_fn=input_fn,
@@ -847,7 +848,8 @@ def _run_codegraph_cli_install_v2(
         out.flush()
         return "unavailable"
     if not confirm(
-        f"Run `{_display_uv_command(install_cmd)}` to install the codegraph CLI?",
+        "codegraph CLI is not installed — install it? "
+        f"({_display_uv_command(install_cmd)})",
         default=True,
         stream=out,
         input_fn=input_fn,
@@ -978,7 +980,7 @@ def _run_preflight_v2(
     if global_status == "missing":
         cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
         if confirm(
-            f"Run `{cmd}` to install the codegraph skill globally?",
+            f"codegraph global skill is not installed — install it? ({cmd})",
             default=False,
             stream=out,
             input_fn=input_fn,
@@ -1004,7 +1006,7 @@ def _run_preflight_v2(
         codenav_done = codenav_state in {"managed", "created"}
         integration_default = codenav_done and global_done
         if confirm(
-            f"Run `{cmd}` to wire codegraph into this project?",
+            f"codegraph is not wired into this project — set it up? ({cmd})",
             default=integration_default,
             stream=out,
             input_fn=input_fn,
