@@ -32,6 +32,10 @@ def render_zsh_shim(
 CODENAV_AGENT_LAUNCHER="__LAUNCHER_PATH__"
 CODENAV_AGENT_PYTHON="__PYTHON_EXECUTABLE__"
 
+# codenav/codegraph CLI는 uv tool bin($HOME/.local/bin)에 설치된다 — launcher와
+# 그 아래 agent 세션이 같은 CLI를 보도록 PATH를 보강한다.
+export PATH="$HOME/.local/bin:$PATH"
+
 _dotsync_agent_marker_present() {
   local dir="$1"
   local marker=""
@@ -96,7 +100,7 @@ _dotsync_agent_codegraph_global_installed() {
   local client="$1"
   case "$client" in
     claude) [[ -d "$HOME/.claude/skills/codegraph" ]] ;;
-    *)      [[ -d "$HOME/.agents/skills/codegraph" ]] ;;
+    *)      [[ -d "$HOME/.codex/skills/codegraph" ]] ;;
   esac
 }
 
