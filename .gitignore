@@ -87,11 +87,9 @@ docs/superpowers/
 .worktrees/
 
 # --- Local agent/tool state ---------------------------------------------
-# This repo does not use Codenav or codegraph (see "drop codegraph integration");
-# the local_dev launcher may still create these when testing — keep them out.
 .codenav/
-codegraph-out/
 .codex/
+.superpowers/
 
 # --- dotsync's own dogfooding (keep developer's local sync state out of git)
 dotsync.toml
