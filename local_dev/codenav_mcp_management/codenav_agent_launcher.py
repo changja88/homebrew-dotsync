@@ -1358,9 +1358,11 @@ def _run_preflight_v2(
     """Run the v2 preflight phase with confirmation prompt.
 
     ``codenav_state`` is the result returned by ``_run_codenav_init_v2``
-    (one of ``managed``/``created``/``skipped``/``failed``). It feeds the
-    integration prompt's dynamic default — codegraph integration only
-    defaults to Yes when both Codenav and codegraph-global are in place.
+    (one of ``managed``/``created``/``skipped``/``failed``). It is accepted
+    for signature compatibility with existing callers only: the integration
+    prompt no longer derives its default from Codenav/codegraph-global state.
+    Per user preference (2026-07-23) that prompt always defaults to No, so
+    an accidental bare Enter never wires codegraph into the project.
 
     Returns:
         0 if interactive mode is off or user confirms, 130 if user aborts.
@@ -1416,7 +1418,6 @@ def _run_preflight_v2(
     global_status = os.environ.get(
         "CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS", "unknown"
     )
-    global_done = global_status not in {"missing", "unknown"}
     if global_status == "missing":
         cmd = "codegraph install" if client == "claude" else "codegraph install --platform codex"
         if confirm(
@@ -1427,7 +1428,6 @@ def _run_preflight_v2(
         ):
             rc = install_global_fn(client)
             if rc == 0:
-                global_done = True
                 if client == "claude":
                     _emit("codegraph global", "user skill at ~/.claude/skills/codegraph", ok=True)
                 else:
@@ -1443,8 +1443,9 @@ def _run_preflight_v2(
         cmd = (
             "codegraph claude install" if client == "claude" else "codegraph codex install"
         )
-        codenav_done = codenav_state in {"managed", "created"}
-        integration_default = codenav_done and global_done
+        # 사용자 선호(2026-07-23): 프로젝트에 codegraph를 실수로 심지 않도록
+        # 통합 프롬프트는 항상 No 기본값.
+        integration_default = False
         if confirm(
             f"codegraph is not wired into this project — set it up? ({cmd})",
             default=integration_default,
