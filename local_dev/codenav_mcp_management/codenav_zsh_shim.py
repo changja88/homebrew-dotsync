@@ -53,7 +53,7 @@ _dotsync_agent_project_root() {
 
   [[ -f "$dir" ]] && dir="${dir:h}"
   while true; do
-    if [[ -f "$dir/.codenav/project.yml" ]]; then
+    if [[ -f "$dir/.codenav/project.yml" || -e "$dir/.git" ]]; then
       print -r -- "$dir"
       return 0
     fi
@@ -111,6 +111,31 @@ _dotsync_agent_codegraph_available() {
   command -v codegraph >/dev/null 2>&1
 }
 
+# codegraph writes its own absolute path into the files it installs (hook JSON
+# pins the executable, the git hook pins its interpreter). A `uv tool` install
+# does not survive a clean macOS reinstall, so those pins can dangle while the
+# file still greps clean — registered is not the same as runnable. Files with no
+# absolute codegraph path (inline-shell hooks) have nothing to verify and pass.
+# A pin starts a shell word (line start, whitespace, `=`, or a quote) — a `/`
+# continuing `${HOME}` or a relative path like codegraph-out/.codegraph_python is
+# not a pin, and treating it as one fails every probe against real hooks.
+_dotsync_agent_codegraph_pins_runnable() {
+  local file="$1"
+  [[ -f "$file" ]] || return 0
+
+  local pins
+  pins="$(grep -oE "(^|[[:space:]='\"])/[^ \"']*graphif[^ \"']*" "$file" 2>/dev/null \
+    | sed -E "s/^[[:space:]='\"]//" | sort -u)"
+  [[ -n "$pins" ]] || return 0
+
+  local pin
+  while IFS= read -r pin; do
+    [[ -n "$pin" ]] || continue
+    [[ -e "$pin" ]] || return 1
+  done <<< "$pins"
+  return 0
+}
+
 _dotsync_agent_codegraph_global_installed() {
   local client="$1"
   case "$client" in
@@ -150,6 +175,7 @@ _dotsync_agent_codegraph_integration_installed() {
       grep -q "hook-check" "$cfg_file" 2>/dev/null || return 1
       ;;
   esac
+  _dotsync_agent_codegraph_pins_runnable "$cfg_file" || return 1
   return 0
 }
 
@@ -175,6 +201,8 @@ _dotsync_agent_codegraph_hooks_installed() {
   [[ -f "$pc" && -f "$pco" ]] || return 1
   grep -q "codegraph-hook-start" "$pc" 2>/dev/null || return 1
   grep -q "codegraph-checkout-hook-start" "$pco" 2>/dev/null || return 1
+  _dotsync_agent_codegraph_pins_runnable "$pc" || return 1
+  _dotsync_agent_codegraph_pins_runnable "$pco" || return 1
   return 0
 }
 
@@ -191,6 +219,8 @@ claude() {
   local project_root="$(_dotsync_agent_project_root "$PWD")"
   local codenav_status="managed"
   _dotsync_agent_codenav_project_available "$project_root" || codenav_status="missing"
+  local codegraph_cli_status="installed"
+  _dotsync_agent_codegraph_available || codegraph_cli_status="missing"
   local codegraph_global_status="installed"
   _dotsync_agent_codegraph_global_installed claude || codegraph_global_status="missing"
   local codegraph_graph_status="built"
@@ -201,6 +231,7 @@ claude() {
   _dotsync_agent_codegraph_hooks_installed "$project_root" || codegraph_hook_status="missing"
 
   CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS="$codenav_status" \
+  CODENAV_AGENT_PREFLIGHT_CODEGRAPH_CLI_STATUS="$codegraph_cli_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS="$codegraph_global_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS="$codegraph_graph_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS="$codegraph_integration_status" \
@@ -227,6 +258,8 @@ codex() {
   local project_root="$(_dotsync_agent_project_root "$PWD")"
   local codenav_status="managed"
   _dotsync_agent_codenav_project_available "$project_root" || codenav_status="missing"
+  local codegraph_cli_status="installed"
+  _dotsync_agent_codegraph_available || codegraph_cli_status="missing"
   local codegraph_global_status="installed"
   _dotsync_agent_codegraph_global_installed codex || codegraph_global_status="missing"
   local codegraph_graph_status="built"
@@ -237,6 +270,7 @@ codex() {
   _dotsync_agent_codegraph_hooks_installed "$project_root" || codegraph_hook_status="missing"
 
   CODENAV_AGENT_PREFLIGHT_CODENAV_STATUS="$codenav_status" \
+  CODENAV_AGENT_PREFLIGHT_CODEGRAPH_CLI_STATUS="$codegraph_cli_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GLOBAL_STATUS="$codegraph_global_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_GRAPH_STATUS="$codegraph_graph_status" \
   CODENAV_AGENT_PREFLIGHT_CODEGRAPH_INTEGRATION_STATUS="$codegraph_integration_status" \
