@@ -81,6 +81,14 @@ def codegraph_install_command(*, which: WhichFn = shutil.which) -> list[str] | N
     return [uv, "tool", "install", "codegraphy"]
 
 
+def codegraph_upgrade_command(*, which: WhichFn = shutil.which) -> list[str] | None:
+    """`uv tool upgrade` argv for the persistent codegraph installation."""
+    uv = which("uv")
+    if uv is None:
+        return None
+    return [uv, "tool", "upgrade", "codegraphy"]
+
+
 def homebrew_node_command(*, brew_node: Path | None = None) -> list[str] | None:
     """Resolve node at the homebrew path the claude-hud statusLine hardcodes.
 

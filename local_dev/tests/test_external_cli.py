@@ -98,9 +98,17 @@ def test_codegraph_install_command_uses_uv_tool():
     assert cmd == ["/opt/homebrew/bin/uv", "tool", "install", "codegraphy"]
 
 
+def test_codegraph_upgrade_command_uses_uv_tool_upgrade():
+    cmd = external_cli.codegraph_upgrade_command(
+        which=_which_map({"uv": "/opt/homebrew/bin/uv"})
+    )
+    assert cmd == ["/opt/homebrew/bin/uv", "tool", "upgrade", "codegraphy"]
+
+
 def test_install_commands_require_uv():
     assert external_cli.codenav_install_command(which=_which_map({})) is None
     assert external_cli.codegraph_install_command(which=_which_map({})) is None
+    assert external_cli.codegraph_upgrade_command(which=_which_map({})) is None
 
 
 def test_node_command_prefers_path_hit():
