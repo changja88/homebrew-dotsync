@@ -7,7 +7,7 @@ cask "dotsync-app" do
   desc "Menu bar companion for DotSync config sync and Codex subscription usage"
   homepage "https://github.com/changja88/homebrew-dotsync"
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
   depends_on formula: "changja88/dotsync/dotsync"
 
   app "DotSync.app"
