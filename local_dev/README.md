@@ -64,7 +64,36 @@ of crashing.
 
 Codegraph preflight paths follow current codegraphy behavior: the codex
 user-level skill lives at `~/.codex/skills/codegraph` (claude:
-`~/.claude/skills/codegraph`).
+`~/.claude/skills/codegraph`, or `$CLAUDE_CONFIG_DIR/skills/codegraph`).
+
+**Codegraph probes (`codegraph_probe.py`).** The five Codegraph preflight rows
+(cli / global skill / graph / integration / hook) are computed by the launcher,
+not the zsh shim, and only from the markers Codegraph itself uses to find its
+own files: the `## codegraph` section header in `CLAUDE.md`/`AGENTS.md`, a
+`hooks.PreToolUse` entry mentioning `codegraph` in `.claude/settings.json` /
+`.codex/hooks.json`, and the `# codegraph-hook-start` /
+`# codegraph-checkout-hook-start` blocks in the git hooks. The *wording* of
+Codegraph's hook commands is deliberately never inspected — it changed from
+inline shell to `codegraph hook-guard …` without a release note, and every
+shim-side grep of it produced a false "missing" that re-asked "set it up?" on
+each launch. Two runnability checks remain: an absolute executable pinned into
+a hook must still exist, and an installed git hook must carry Codegraph's
+linked-worktree guard (`--git-common-dir` inside the marker block).
+`tests/test_codegraph_probe_contract.py` runs the real installed `codegraph`
+against a temp project and asserts the probe recognises what it wrote; it is
+skipped when `codegraph` is not on PATH, so run `make -C local_dev test` after
+a Codegraph upgrade to catch drift before the next launch does.
+
+**Setup guard (`codegraph_setup_guard.py`).** After a `Yes` on an integration
+or hook prompt, the launcher re-runs the probe. If `codegraph … install` exited
+0 but the probe still reports missing, the row is shown as a warning
+(`dotsync probe can't confirm it (codegraph X.Y.Z); won't ask again until it
+changes`) and the outcome is recorded under the launcher runtime root
+(`codegraph-setup-guard.json`, keyed by project, component, Codegraph version
+and a fingerprint of the files involved). Later launches print an info row
+instead of the prompt until the Codegraph version or those files change. The
+same re-verification runs after an upgrade refresh. A wrong probe can
+therefore cost one warning, never a prompt on every launch.
 
 ## Codenav MCP Management
 
@@ -341,7 +370,8 @@ newer release produces a default-No `Upgrade Codegraph now?` prompt. Accepting
 runs the official `uv tool upgrade codegraphy` flow and verifies the installed
 version again before reporting success. The same consent also refreshes any
 already-installed user skill, project integration, and hooks so they stay in
-sync with the new CLI. A linked worktree refreshes only the user skill and
+sync with the new CLI, then re-runs the Codegraph probe on the refreshed
+integration and hooks (see *Setup guard* above). A linked worktree refreshes only the user skill and
 prints the exact integration/hook commands to run from the primary checkout;
 the linked worktree itself remains query-only. Missing components still follow
 the existing setup prompts. An unavailable network/version probe is
