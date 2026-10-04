@@ -45,6 +45,9 @@ from local_dev.codenav_mcp_management.memory_management import (
     scan_memory_inventory,
 )
 from local_dev.codenav_mcp_management import codegraph_probe, codegraph_setup_guard
+from local_dev.codenav_mcp_management.user_scope_guidance import (
+    GuidanceUpdateError, install_project_codegraph_guidance,
+)
 from local_dev.codenav_mcp_management.codegraph_version import (
     MINIMUM_VERSION as CODEGRAPH_MINIMUM_VERSION,
     installed_version as inspect_codegraph_version,
@@ -103,6 +106,7 @@ from local_dev.codenav_mcp_management.ui import (
 from local_dev.codenav_mcp_management.worktree_setup import (
     WorktreeSetupError,
     install_worktree_setup_hook,
+    shared_graph_directory,
     worktree_setup_available,
     worktree_setup_installed,
 )
@@ -514,6 +518,7 @@ def _main_v2(args: list[str]) -> int:
     root_hint = _project_root_from_environment()
     project_root = root_hint if root_hint == discovered_root else discovered_root
     os.environ["CODENAV_AGENT_PROJECT_ROOT"] = str(project_root)
+    _configure_codegraph_project(project_root)
 
     real_binary = find_real_binary(client_type)
     if interactive:
@@ -536,6 +541,7 @@ def _main_v2(args: list[str]) -> int:
         if rc != 0:
             return rc
         _run_worktree_setup_v2(project_root)
+        _configure_codegraph_project(project_root)
 
     session_choice = _run_session_choice_v2()
 
@@ -1459,7 +1465,23 @@ def _codegraph_integration_install(project_root: Path, client: str) -> int:
         cwd=str(project_root),
         check=False,
     )
+    if proc.returncode == 0:
+        try:
+            install_project_codegraph_guidance(project_root)
+        except (OSError, GuidanceUpdateError) as exc:
+            sys.stdout.write(f"  ! codegraph    project guidance update failed: {exc}\n")
+            sys.stdout.flush()
+            return 1
     return proc.returncode
+
+
+def _configure_codegraph_project(project_root: Path) -> None:
+    """Bind both agent clients and their CLI hooks to this project's shared graph."""
+    os.environ.pop("CODEGRAPH_OUT", None)
+    output = shared_graph_directory(project_root)
+    if output is None:
+        return
+    os.environ["CODEGRAPH_OUT"] = str(output)
 
 
 def _populate_codegraph_preflight_environ(project_root: Path, client: str) -> None:
@@ -2044,7 +2066,7 @@ def _run_worktree_setup_v2(
     if (project_root / ".codenav" / "project.yml").is_file():
         scopes.append("Codenav config + shared memories")
     if (project_root / "codegraph-out" / "graph.json").is_file():
-        scopes.append("Codegraph query snapshot")
+        scopes.append("shared Codegraph queries")
 
     out = stream if stream is not None else sys.stdout
     out.write(render_inline_row(
