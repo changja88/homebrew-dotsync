@@ -29,7 +29,8 @@ public enum AutoSwitchDecision: Equatable, Sendable {
     case none
     case switchNow(AutoSwitchTrigger)
     /// The live numbers can't be matched to the account in use (its week
-    /// rolled over, or Claude logged in elsewhere): probe every account.
+    /// rolled over, or Claude logged in elsewhere), or they fell well below
+    /// its probe (`UsageMerge.liveIsBelowProbe`): probe every account.
     case refetch
 }
 
@@ -70,9 +71,10 @@ public enum AutoSwitchRules {
         if let probed = file.fetchedAt, live.updatedAt <= probed { return .none }
         if let rest = settings.restUntil, rest > now { return .none }
         if UsageMerge.liveMatchesActive(file, live) {
-            guard let active = UsageMerge.withLive(file, live).activeAccount,
-                  let trigger = trigger(for: active, now: now) else { return .none }
-            return .switchNow(trigger)
+            guard let active = UsageMerge.withLive(file, live).activeAccount else { return .none }
+            if let trigger = trigger(for: active, now: now) { return .switchNow(trigger) }
+            // Otherwise the probe's larger number stays on screen until a probe.
+            guard UsageMerge.liveIsBelowProbe(file, live) else { return .none }
         }
         if let switched = settings.lastSwitchAt, now.timeIntervalSince(switched) < quietAfterSwitch { return .none }
         if let refetched = settings.lastRefetchAt, now.timeIntervalSince(refetched) < refetchInterval {

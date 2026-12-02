@@ -127,7 +127,12 @@ app with one JSON object; without `--json` it says so and exits 2.
   window draw it with whichever is later per window: the larger percent in the
   same window (claude-hud's `updated_at` is when it wrote, so an idle session
   rewrites old numbers), or the later window (`UsageMerge.withLive`).
-  usage.json itself keeps only what dotsync probed.
+  usage.json itself keeps only what dotsync probed. Claude can lower a
+  window's use too (a new account read 87% and an hour later 51%, same
+  reset), so a snapshot more than a point below the probe in the same window
+  (`UsageMerge.liveIsBelowProbe`) is settled by a probe: the "지금 사용 중"
+  widget's ↻ probes instead of only redrawing (`liveIsCurrent`), and the
+  auto-switch checker asks for a refetch.
   `account usage` also reports `login_expires_at` for each login, from
   `refreshTokenExpiresAt` in its Keychain entry (the entry Claude uses for the
   account in use): only that date leaves `accounts._login_expiry`, never a

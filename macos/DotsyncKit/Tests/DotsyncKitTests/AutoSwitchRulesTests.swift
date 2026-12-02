@@ -111,6 +111,33 @@ private let twoAccounts = usageFile([seat("a", five: 50), seat("b")])
     #expect(AutoSwitchRules.decide(older, file: twoAccounts, live: live, now: t0) == .refetch)
 }
 
+@Test func decideRefetchesWhenLiveFallsWellBelowTheProbe() {
+    // Claude lowered the account's use (87% became 51%): without a probe the
+    // widget would draw the probe's larger, older number until the next one.
+    #expect(AutoSwitchRules.decide(on, file: twoAccounts, live: snapshot(five: 50, week: 10), now: t0) == .refetch)
+    #expect(AutoSwitchRules.decide(on, file: twoAccounts, live: snapshot(five: 40, week: 20), now: t0) == .refetch)
+}
+
+@Test func decideDoesNotRefetchForAOnePointRoundingGap() {
+    #expect(AutoSwitchRules.decide(on, file: twoAccounts, live: snapshot(five: 49, week: 19), now: t0) == .none)
+}
+
+@Test func aFallBelowTheProbeKeepsTheRefetchRests() {
+    let live = snapshot(five: 50, week: 10)
+    let recentRefetch = settings { $0.lastRefetchAt = t0.addingTimeInterval(-899) }
+    let olderRefetch = settings { $0.lastRefetchAt = t0.addingTimeInterval(-901) }
+    let justSwitched = settings { $0.lastSwitchAt = t0.addingTimeInterval(-299) }
+    #expect(AutoSwitchRules.decide(recentRefetch, file: twoAccounts, live: live, now: t0) == .none)
+    #expect(AutoSwitchRules.decide(olderRefetch, file: twoAccounts, live: live, now: t0) == .refetch)
+    #expect(AutoSwitchRules.decide(justSwitched, file: twoAccounts, live: live, now: t0) == .none)
+}
+
+@Test func aLimitStillSwitchesWhenTheOtherWindowFell() {
+    // The probe then decides again on its own numbers.
+    #expect(AutoSwitchRules.decide(on, file: twoAccounts, live: snapshot(five: 10, week: 98), now: t0)
+        == .switchNow(AutoSwitchTrigger(window: .sevenDay, percent: 98)))
+}
+
 @Test func decideDoesNotRefetchWithinFiveMinutesOfASwitch() {
     // Right after a switch, a session still answering hands over the
     // previous account's numbers once or twice.

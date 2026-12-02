@@ -80,12 +80,55 @@ private func probed(_ name: String = "a") -> AccountUsage {
 
 @Test func aLowerNumberInTheSameWindowIsAnOldOne() {
     // claude-hud stamps the time it writes: an idle session rewrites its last,
-    // older numbers as new. Within one window usage only goes up.
+    // older numbers as new. Within one window usage only goes up — unless
+    // Claude lowers it, which liveIsBelowProbe leaves to a probe to settle.
     let file = usage([probed()], active: "a")
     let shown = UsageMerge.withLive(file, snapshot(
         five: UsageWindow(percent: 5, resetsAt: after(hours: 2)),
         week: UsageWindow(percent: 15, resetsAt: after(days: 3))))
     #expect(shown == file)
+}
+
+@Test func liveNumbersWellBelowTheProbeInTheSameWindowAreBelowIt() {
+    // Claude can lower an account's use within a week: on 2026-12-02 a new
+    // account read 87% at 18:49 and 51% at 19:57, same reset. The larger
+    // number is then the old one, and only a probe tells that apart from an
+    // idle session's rewrite.
+    let file = usage([probed()], active: "a")  // 5 hours 10% until +2h, week 20% until +3d
+    let five = UsageWindow(percent: 10, resetsAt: after(hours: 2))
+    let week = UsageWindow(percent: 20, resetsAt: after(days: 3))
+    #expect(UsageMerge.liveIsBelowProbe(file, snapshot(five: five, week: UsageWindow(percent: 18, resetsAt: after(days: 3)))))
+    #expect(UsageMerge.liveIsBelowProbe(file, snapshot(five: UsageWindow(percent: 8, resetsAt: after(hours: 2)), week: week)))
+    #expect(!UsageMerge.liveIsBelowProbe(file, snapshot(five: five, week: week)))
+}
+
+@Test func onePointBelowTheProbeIsRoundingNotAFall() {
+    // The status line and get_usage round the same use apart: 50 there, 51 here.
+    let file = usage([probed()], active: "a")
+    let live = snapshot(five: UsageWindow(percent: 9, resetsAt: after(hours: 2)),
+                        week: UsageWindow(percent: 19, resetsAt: after(days: 3)))
+    #expect(!UsageMerge.liveIsBelowProbe(file, live))
+}
+
+@Test func onlyTheActiveAccountsSameWindowsCanBeBelowTheProbe() {
+    let file = usage([probed()], active: "a")
+    let week = UsageWindow(percent: 20, resetsAt: after(days: 3))
+    // Another week is another account's.
+    #expect(!UsageMerge.liveIsBelowProbe(file, snapshot(five: nil, week: UsageWindow(percent: 1, resetsAt: after(days: 2)))))
+    // A later five-hour window starts again from nothing.
+    #expect(!UsageMerge.liveIsBelowProbe(file, snapshot(five: UsageWindow(percent: 1, resetsAt: after(hours: 6)), week: week)))
+    #expect(!UsageMerge.liveIsBelowProbe(file, snapshot(five: UsageWindow(percent: 1, resetsAt: nil), week: week)))
+    #expect(!UsageMerge.liveIsBelowProbe(file, nil))
+}
+
+@Test func liveIsCurrentWhenItIsTheActiveAccountsAndNotBelowTheProbe() {
+    // When the widget's ↻ may only redraw instead of probing again.
+    let file = usage([probed()], active: "a")
+    #expect(UsageMerge.liveIsCurrent(file, snapshot(five: nil, week: UsageWindow(percent: 40, resetsAt: after(days: 3)))))
+    #expect(UsageMerge.liveIsCurrent(file, snapshot(five: nil, week: UsageWindow(percent: 19, resetsAt: after(days: 3)))))
+    #expect(!UsageMerge.liveIsCurrent(file, snapshot(five: nil, week: UsageWindow(percent: 10, resetsAt: after(days: 3)))))
+    #expect(!UsageMerge.liveIsCurrent(file, snapshot(five: nil, week: UsageWindow(percent: 40, resetsAt: after(days: 2)))))
+    #expect(!UsageMerge.liveIsCurrent(file, nil))
 }
 
 @Test func aLaterFiveHourWindowShowsAnEarlierOneDoesNot() {

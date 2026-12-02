@@ -61,6 +61,33 @@ public enum UsageMerge {
         return sameReset(liveWeek, probedWeek)
     }
 
+    /// The active account's snapshot says clearly less than its probe in one
+    /// of the same windows. Either an idle session rewrote old numbers, or
+    /// Claude lowered the account's use within the window (on 2026-12-02 a new
+    /// account read 87% at 18:49 and 51% at 19:57, same reset). `withLive`
+    /// keeps drawing the larger one; only another probe tells which is true.
+    public static func liveIsBelowProbe(_ file: UsageFile, _ live: LiveUsage?) -> Bool {
+        guard let live, liveMatchesActive(file, live), let account = file.activeAccount else { return false }
+        return fell(account.fiveHour, live.fiveHour) || fell(account.sevenDay, live.sevenDay)
+    }
+
+    /// The snapshot already holds the active account's latest numbers, so
+    /// drawing again shows them without a probe.
+    public static func liveIsCurrent(_ file: UsageFile, _ live: LiveUsage?) -> Bool {
+        liveMatchesActive(file, live) && !liveIsBelowProbe(file, live)
+    }
+
+    /// Claude's status line and its get_usage round the same use apart (50
+    /// there, 51 here): a one-point gap is no fall.
+    static let roundingGap = 1
+
+    private static func fell(_ probed: UsageWindow?, _ live: UsageWindow?) -> Bool {
+        guard let probed, let probedReset = probed.resetsAt, let live, let liveReset = live.resetsAt,
+              sameReset(liveReset, probedReset)
+        else { return false }
+        return probed.percent - live.percent > roundingGap
+    }
+
     /// The later of a probed window and a live one. claude-hud stamps the time
     /// it writes, not when Claude counted, so an idle session can rewrite its
     /// old numbers as new; within one window usage only goes up, so the larger

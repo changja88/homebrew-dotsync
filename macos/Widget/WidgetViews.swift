@@ -142,9 +142,10 @@ struct WidgetHeader: View {
                 // 조회 중 already: another press would only wait on this one,
                 // so there is nothing to press.
                 RefreshIcon().opacity(0.4)
-            } else if UsageMerge.liveMatchesActive(file, live) {
+            } else if UsageMerge.liveIsCurrent(file, live) {
                 // Claude's numbers are on disk already: drawn again at once,
-                // without waking the app to read every account.
+                // without waking the app to read every account. When they fell
+                // well below the probe, only a probe can say which is true.
                 Button(intent: ShowLiveIntent()) { RefreshIcon() }
                     .buttonStyle(.plain)
             } else {

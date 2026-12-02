@@ -125,6 +125,7 @@ Auto switch — the 자동 교체 menu, off until you turn it on:
 - It needs the live usage claude-hud writes: set claude-hud's `display.externalUsageWritePath` to `~/Library/Group Containers/GR53VV7ZD2.dotsync/live-usage.json` (as an absolute path).
 - Nothing stays running. A LaunchAgent (`com.changja88.dotsync.autoswitch`) runs the app's executable for a moment whenever that folder changes. When it's time to switch, it opens the app without a window; the app probes every account, switches, notes it in the menu's log, sends a notification and quits. macOS asks you to allow the background item the first time.
 - When no account can take over, or a switch fails, it rests 15 minutes; when the probe shows the account was below the limits after all, 5 minutes.
+- Claude can lower an account's use within a week. When the live usage falls clearly below the last probe, the check opens the app without a window to probe every account again (at most every 15 minutes), so the window and the widgets don't keep the old, larger number. A widget's ↻ probes again in that case too.
 - While it's on, "사용" is gone from the window and the widgets: turn it off to switch by hand. Claude's own `/login` can't be stopped; on a login dotsync hasn't saved, auto switch waits until you save it.
 - An update removes the background item until you open the new app (after "Open Anyway"), which puts it back.
 
@@ -289,6 +290,7 @@ skills_ignore = ["my-tool"]
 - claude-hud 가 쓰는 실시간 사용량이 필요하다. claude-hud 설정의 `display.externalUsageWritePath` 를 `~/Library/Group Containers/GR53VV7ZD2.dotsync/live-usage.json` (절대 경로)로 둔다.
 - 뒤에 계속 떠 있는 것은 없다. 그 폴더가 바뀔 때마다 LaunchAgent(`com.changja88.dotsync.autoswitch`)가 앱 실행 파일을 잠깐 돌린다. 바꿀 때가 되면 앱을 창 없이 연다. 앱은 모든 계정을 조회하고, 바꾸고, 메뉴의 기록에 남기고, 알림을 보내고 꺼진다. 처음 켤 때 macOS 가 백그라운드 항목을 허용할지 묻는다.
 - 바꿀 계정이 없거나 교체가 실패하면 15분, 조회해 보니 기준 아래였으면 5분 쉰다.
+- Claude 는 한 주 안에서도 계정의 사용률을 낮출 수 있다. 실시간 사용률이 마지막 조회값보다 확실히 낮아지면 검사가 앱을 창 없이 열어 모든 계정을 다시 조회한다(15분에 한 번까지). 그래서 앱 창과 위젯이 예전의 큰 숫자를 붙잡고 있지 않는다. 이때는 위젯의 ↻ 도 다시 조회한다.
 - 켜져 있는 동안은 앱 창과 위젯에서 "사용"이 사라진다. 손으로 바꾸려면 끄고 바꾼다. Claude 의 `/login` 은 막을 수 없다. dotsync 에 저장 안 된 로그인이면 저장할 때까지 기다린다.
 - 업데이트하면 백그라운드 항목이 지워진다. 새 앱을 열면("Open Anyway" 뒤) 다시 올라간다.
 
