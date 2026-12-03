@@ -1,8 +1,8 @@
 class Dotsync < Formula
   desc "Sync app configs with a local folder"
   homepage "https://github.com/changja88/homebrew-dotsync"
-  url "https://github.com/changja88/homebrew-dotsync/archive/refs/tags/v0.10.3.tar.gz"
-  sha256 "8ec19cf93bc1f7215ab1cba823e4be545b0dc5f235e1fa8ec9eee199d6dc594f"
+  url "https://github.com/changja88/homebrew-dotsync/archive/refs/tags/v0.10.4.tar.gz"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
   # dotsync needs Python 3.14+: `dotsync sessions` reads compressed (.zst)

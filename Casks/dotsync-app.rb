@@ -1,6 +1,6 @@
 cask "dotsync-app" do
-  version "0.10.3"
-  sha256 "39ca480a069cef9cd8c83725d76fb56051af8eb62d40210ea173e9dbc965eb76"
+  version "0.10.4"
+  sha256 "c05c9e33a6157649a6a03a55e7ebbeff15cbacf2f621607e50310c7380271679"
 
   url "https://github.com/changja88/homebrew-dotsync/releases/download/v#{version}/dotsync-app-#{version}.zip"
   name "dotsync"
