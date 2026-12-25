@@ -36,6 +36,17 @@ public enum UsageText {
         window?.resetsAt.map { resetDate($0, timeZone: timeZone) } ?? "—"
     }
 
+    /// What the list's sort button says; its menu shortens the reset orders,
+    /// which stand under a "초기화 날짜" title there.
+    public static func sortTitle(_ sort: UsageSort) -> String {
+        switch sort {
+        case .mostLeft: "많이 남은순"
+        case .leastLeft: "적게 남은순"
+        case .resetSoonest: "초기화 빠른순"
+        case .resetLatest: "초기화 느린순"
+        }
+    }
+
     /// From when a widget warns about a login, as Claude Code itself does.
     public static let loginWarningSpan: TimeInterval = 3 * 86_400
 

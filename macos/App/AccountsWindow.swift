@@ -5,6 +5,8 @@ import SwiftUI
 /// in a tinted glass card, the others in one glass list under column titles.
 struct AccountsWindow: View {
     @Bindable var model: AccountsModel
+    /// The list's order, remembered across launches. The widgets keep `mostLeft`.
+    @AppStorage("accountSort") private var sort: UsageSort = .mostLeft
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -48,10 +50,11 @@ struct AccountsWindow: View {
                         } else if let seat = model.file.unsavedSeat {
                             UnsavedSeatCard(seat: seat, now: context.date, model: model)
                         }
-                        let others = model.accounts.filter { $0.name != model.file.active }
+                        let others = UsageOrder.sorted(model.file.accounts.filter { $0.name != model.file.active },
+                                                       by: sort, now: context.date)
                         if !others.isEmpty {
                             let hasCard = model.file.activeAccount != nil || model.file.unsavedSeat != nil
-                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)")
+                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)", sort: $sort)
                             VStack(spacing: 0) {
                                 ForEach(Array(others.enumerated()), id: \.element.id) { index, account in
                                     if index > 0 {
@@ -93,9 +96,11 @@ struct AccountsWindow: View {
     }
 }
 
-/// "다른 계정 6 · 주간 · 초기화 · 로그인" over the list, on the rows' columns.
+/// "다른 계정 6 · 주간 · 초기화 · 로그인" over the list, on the rows' columns,
+/// with the sort button over their actions.
 struct ColumnHeader: View {
     let title: String
+    @Binding var sort: UsageSort
 
     var body: some View {
         HStack(spacing: AccountColumns.spacing) {
@@ -103,10 +108,62 @@ struct ColumnHeader: View {
             Text("주간").frame(maxWidth: .infinity, alignment: .leading)
             Text("초기화").frame(width: AccountColumns.reset, alignment: .leading)
             Text("로그인").frame(width: AccountColumns.login, alignment: .leading)
-            Color.clear.frame(width: AccountColumns.actions, height: 1)
+            SortMenu(sort: $sort)
+                .frame(width: AccountColumns.actions, alignment: .trailing)
+                // Taller than the titles, without moving the list down.
+                .padding(.vertical, -6)
         }
         .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
         .padding(.horizontal, 16)
+    }
+}
+
+/// "많이 남은순 ⌄": the list's order, and the menu that changes it (approved
+/// mockup "A. 드롭다운").
+struct SortMenu: View {
+    @Binding var sort: UsageSort
+
+    var body: some View {
+        Menu {
+            Section("남은 사용량") {
+                item("많이 남은순", .mostLeft)
+                item("적게 남은순", .leastLeft)
+            }
+            Section("초기화 날짜") {
+                item("빠른순", .resetSoonest)
+                item("느린순", .resetLatest)
+            }
+        } label: {
+            SortMenuLabel(title: UsageText.sortTitle(sort))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("정렬: \(UsageText.sortTitle(sort))")
+    }
+
+    /// A toggle is what a menu draws with a checkmark. Choosing the current
+    /// order again keeps it.
+    private func item(_ title: String, _ value: UsageSort) -> some View {
+        Toggle(title, isOn: Binding(get: { sort == value }, set: { _ in sort = value }))
+    }
+}
+
+struct SortMenuLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
+            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10).frame(height: 26)
+        .background(GlassPanel(cornerRadius: 13, milk: 0.7, shadowRadius: 0))
+        .contentShape(Capsule())
     }
 }
 

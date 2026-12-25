@@ -59,6 +59,48 @@ func account(_ name: String, weekUsed percent: Int, resets: Date?) -> AccountUsa
     #expect(sorted.map(\.name) == ["y", "z", "x"])
 }
 
+/// Two weeks in use, two used up, one whose reset is unknown, and two with
+/// nothing to sort by.
+private func mixedAccounts() -> [AccountUsage] {
+    var unread = account("unread")
+    unread.sevenDay = nil
+    return [
+        account("lost", .loginRequired),
+        account("half", weekUsed: 50, resets: after(days: 2)),
+        account("full-late", weekUsed: 100, resets: after(days: 4)),
+        account("undated", weekUsed: 0, resets: nil),
+        unread,
+        account("full-soon", weekUsed: 99, resets: after(days: 1)),
+        account("light", weekUsed: 10, resets: after(days: 3)),
+    ]
+}
+
+@Test func leastLeftPutsUsedUpWeeksFirst() {
+    let sorted = UsageOrder.sorted(mixedAccounts(), by: .leastLeft, now: now)
+    #expect(sorted.map(\.name) == ["full-soon", "full-late", "half", "light", "undated", "lost", "unread"])
+}
+
+@Test func resetOrdersMixUsedUpWeeksInAndKeepUnknownDatesLast() {
+    let soonest = UsageOrder.sorted(mixedAccounts(), by: .resetSoonest, now: now)
+    #expect(soonest.map(\.name) == ["full-soon", "half", "light", "full-late", "undated", "lost", "unread"])
+    let latest = UsageOrder.sorted(mixedAccounts(), by: .resetLatest, now: now)
+    #expect(latest.map(\.name) == ["full-late", "light", "half", "full-soon", "undated", "lost", "unread"])
+}
+
+@Test func leastLeftCountsAWeekWhoseResetPassedAsUnused() {
+    let sorted = UsageOrder.sorted([
+        account("stale", weekUsed: 100, resets: after(minutes: -5)),
+        account("fresh", weekUsed: 5, resets: after(days: 2)),
+    ], by: .leastLeft, now: now)
+    #expect(sorted.map(\.name) == ["fresh", "stale"])
+}
+
+@Test func equalResetsGoByLabelInBothDirections() {
+    let accounts = ["b", "a"].map { account($0, weekUsed: 20, resets: after(days: 1)) }
+    #expect(UsageOrder.sorted(accounts, by: .resetSoonest, now: now).map(\.name) == ["a", "b"])
+    #expect(UsageOrder.sorted(accounts, by: .resetLatest, now: now).map(\.name) == ["a", "b"])
+}
+
 @Test func mergeTakesFreshValuesAndStampsThem() {
     let merged = UsageMerge.merge(previous: nil, report: report([account("a", five: 31)], active: "a"))
     #expect(merged.active == "a")

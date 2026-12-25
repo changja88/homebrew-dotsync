@@ -74,9 +74,11 @@ struct AccountRow: View {
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
             case .fullWeek(let reset):
-                Text("\(Text(UsageText.resetDate(reset)).bold()) 초기화")
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                // The date stays in its column, where the reset orders read down.
+                Text("다 썼어요").font(.system(size: 13)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                Text(UsageText.resetDate(reset)).font(.system(size: 13, weight: .bold)).monospacedDigit()
+                    .frame(width: AccountColumns.reset, alignment: .leading)
             case .metrics:
                 MetricView(window: account.sevenDay, now: now)
                 Text(UsageText.resetDate(of: account.sevenDay)).font(.system(size: 13)).monospacedDigit()

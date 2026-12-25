@@ -170,3 +170,7 @@ func after(days: Int = 0, hours: Int = 0, minutes: Int = 0, seconds: Int = 0) ->
     file.refreshingSince = after(seconds: -5)
     #expect(UsageText.updateStatus(file, live: live(at: after(seconds: -10)), now: now) == .refreshing)
 }
+
+@Test func aSortIsNamedInFullOnItsButton() {
+    #expect(UsageSort.allCases.map(UsageText.sortTitle) == ["많이 남은순", "적게 남은순", "초기화 빠른순", "초기화 느린순"])
+}
