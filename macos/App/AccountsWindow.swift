@@ -5,8 +5,6 @@ import SwiftUI
 /// in a tinted glass card, the others in one glass list under column titles.
 struct AccountsWindow: View {
     @Bindable var model: AccountsModel
-    /// The list's order, remembered across launches. The widgets keep `mostLeft`.
-    @AppStorage("accountSort") private var sort: UsageSort = .mostLeft
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -51,10 +49,10 @@ struct AccountsWindow: View {
                             UnsavedSeatCard(seat: seat, now: context.date, model: model)
                         }
                         let others = UsageOrder.sorted(model.file.accounts.filter { $0.name != model.file.active },
-                                                       by: sort, now: context.date)
+                                                       by: model.sort, now: context.date)
                         if !others.isEmpty {
                             let hasCard = model.file.activeAccount != nil || model.file.unsavedSeat != nil
-                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)", sort: $sort)
+                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)", sort: $model.sort)
                             VStack(spacing: 0) {
                                 ForEach(Array(others.enumerated()), id: \.element.id) { index, account in
                                     if index > 0 {

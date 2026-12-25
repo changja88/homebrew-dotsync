@@ -75,16 +75,16 @@ private func mixedAccounts() -> [AccountUsage] {
     ]
 }
 
-@Test func leastLeftPutsUsedUpWeeksFirst() {
-    let sorted = UsageOrder.sorted(mixedAccounts(), by: .leastLeft, now: now)
-    #expect(sorted.map(\.name) == ["full-soon", "full-late", "half", "light", "undated", "lost", "unread"])
-}
-
-@Test func resetOrdersMixUsedUpWeeksInAndKeepUnknownDatesLast() {
-    let soonest = UsageOrder.sorted(mixedAccounts(), by: .resetSoonest, now: now)
-    #expect(soonest.map(\.name) == ["full-soon", "half", "light", "full-late", "undated", "lost", "unread"])
-    let latest = UsageOrder.sorted(mixedAccounts(), by: .resetLatest, now: now)
-    #expect(latest.map(\.name) == ["full-late", "light", "half", "full-soon", "undated", "lost", "unread"])
+@Test func usedUpWeeksFollowTheOthersInEveryOrder() {
+    func names(_ sort: UsageSort) -> [String] {
+        UsageOrder.sorted(mixedAccounts(), by: sort, now: now).map(\.name)
+    }
+    // Nothing is left of either used-up week, so the usage orders list the sooner reset first.
+    #expect(names(.mostLeft) == ["undated", "light", "half", "full-soon", "full-late", "lost", "unread"])
+    #expect(names(.leastLeft) == ["half", "light", "undated", "full-soon", "full-late", "lost", "unread"])
+    // The reset orders sort each part by itself, a week with no reset time last in its part.
+    #expect(names(.resetSoonest) == ["half", "light", "undated", "full-soon", "full-late", "lost", "unread"])
+    #expect(names(.resetLatest) == ["light", "half", "undated", "full-late", "full-soon", "lost", "unread"])
 }
 
 @Test func leastLeftCountsAWeekWhoseResetPassedAsUnused() {

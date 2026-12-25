@@ -29,6 +29,14 @@ final class AccountsModel {
     var message: String?
     var sheet: Sheet?
     var pendingRemoval: AccountUsage?
+    /// The list's order, in the window and in the widgets.
+    var sort: UsageSort {
+        didSet {
+            guard sort != oldValue else { return }
+            do { try UsageStore.shared()?.save(sort) } catch { message = "정렬을 저장하지 못했어요 — \(error.localizedDescription)" }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
     let service: AccountService?
     /// Whether auto switch is on; the app sets it. While on, rows have no
     /// "사용" and 사용량's title says so.
@@ -40,6 +48,7 @@ final class AccountsModel {
         self.queue = queue
         self.service = service
         file = service.map { $0.shown($0.current()) } ?? .empty
+        sort = UsageStore.shared()?.loadSort() ?? .mostLeft
         if service == nil {
             message = DotsyncCLI.locate() == nil
                 ? "dotsync를 찾을 수 없어요 — brew install changja88/dotsync/dotsync"

@@ -29,6 +29,17 @@ func temporaryDirectory() throws -> URL {
     #expect(UsageStore(directory: try temporaryDirectory()).load() == nil)
 }
 
+@Test func storeKeepsTheChosenSort() throws {
+    let store = UsageStore(directory: try temporaryDirectory().appendingPathComponent("nested"))
+    #expect(store.loadSort() == .mostLeft)
+    for sort in UsageSort.allCases {
+        try store.save(sort)
+        #expect(store.loadSort() == sort)
+    }
+    try Data("\"byName\"".utf8).write(to: store.sortURL)
+    #expect(store.loadSort() == .mostLeft)
+}
+
 @Test func storeIgnoresAnUnreadableFile() throws {
     let store = UsageStore(directory: try temporaryDirectory())
     try Data("{\"version\": 1, \"accou".utf8).write(to: store.fileURL)

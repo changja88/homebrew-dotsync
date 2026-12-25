@@ -18,6 +18,13 @@ func file(_ accounts: [AccountUsage], active: String?) -> UsageFile {
     #expect(!layout.switchNeedsConfirmation)
 }
 
+@Test func theListFollowsTheOrderChosenInTheWindow() {
+    let accounts = (1...5).map { account("x\($0)", week: after(days: $0)) }
+    let layout = WidgetLayout(file: file(accounts, active: "x1"), now: now, sort: .resetLatest)
+    #expect(layout.rows.map(\.name) == ["x5", "x4", "x3"])
+    #expect(layout.hidden == 1)
+}
+
 @Test func extraAccountsCollapseIntoACount() {
     let accounts = (1...6).map { account("x\($0)", week: after(days: $0)) }
     let layout = WidgetLayout(file: file(accounts, active: "x1"), now: now, maxRows: 4)

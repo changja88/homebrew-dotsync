@@ -118,6 +118,7 @@ app with one JSON object; without `--json` it says so and exits 2.
   of the `--json` output, usage.json in the app group `GR53VV7ZD2.dotsync`,
   the merge rule, texts, the dotsync runner. The app runs
   `dotsync account … --json -- <args>`; the Claude widgets only read usage.json
+  and account-sort.json beside it (the list's order, chosen in the window),
   and their buttons are `AudioPlaybackIntent`s so they run in the app process. "맥 상태" needs
   neither: the widget reads CPU, GPU and RAM itself (`SystemReader`) when its
   timeline is reloaded, and its ↻ is a plain `AppIntent`.

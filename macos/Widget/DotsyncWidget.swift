@@ -10,6 +10,8 @@ struct UsageEntry: TimelineEntry {
     var live: LiveUsage?
     /// No "사용" buttons while it is on (spec 5.8).
     var autoSwitchOn = false
+    /// The list's order; the app redraws the widget when another is chosen.
+    var sort = UsageSort.mostLeft
 }
 
 /// Reads usage.json once and adds an entry only where the widget changes;
@@ -25,15 +27,16 @@ struct UsageProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (UsageEntry) -> Void) {
         let (file, live) = load()
-        completion(UsageEntry(date: .now, file: file, live: live, autoSwitchOn: autoSwitchOn()))
+        completion(UsageEntry(date: .now, file: file, live: live, autoSwitchOn: autoSwitchOn(), sort: sort()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<UsageEntry>) -> Void) {
         let (file, live) = load()
         let autoSwitchOn = autoSwitchOn()
+        let sort = sort()
         let now = Date.now
         let entries = WidgetLayout.timelineDates(for: file, now: now).map {
-            UsageEntry(date: $0, file: file, live: live, autoSwitchOn: autoSwitchOn)
+            UsageEntry(date: $0, file: file, live: live, autoSwitchOn: autoSwitchOn, sort: sort)
         }
         completion(Timeline(entries: entries,
                             policy: .after(WidgetLayout.nextReload(after: now, showsInUse: showsInUse, file: file))))
@@ -43,6 +46,10 @@ struct UsageProvider: TimelineProvider {
     /// turns auto switch on or off.
     private func autoSwitchOn() -> Bool {
         AutoSwitchStore.shared()?.loadSettings().enabled ?? false
+    }
+
+    private func sort() -> UsageSort {
+        UsageStore.shared()?.loadSort() ?? .mostLeft
     }
 
     /// usage.json, with the active account's numbers from Claude's status line

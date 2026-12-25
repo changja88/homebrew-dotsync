@@ -1,7 +1,8 @@
 import Foundation
 
 /// What the large widget shows (approved mockup v16 ③): the account in use
-/// on top, the others below in usage order, the rest as "외 n개".
+/// on top, the others below in the order chosen in the window, the rest as
+/// "외 n개".
 public struct WidgetLayout: Equatable, Sendable {
     public enum RowKind: Equatable, Sendable {
         case metrics
@@ -30,11 +31,11 @@ public struct WidgetLayout: Equatable, Sendable {
     /// `moreTakesARow`: "외 n개" sits under the rows and has no room of its
     /// own (the list-only widget), so when accounts are left over it takes
     /// the last row's place.
-    public init(file: UsageFile, now: Date, maxRows: Int = WidgetLayout.maxRows, moreTakesARow: Bool = false,
-                autoSwitchOn: Bool = false) {
+    public init(file: UsageFile, now: Date, sort: UsageSort = .mostLeft, maxRows: Int = WidgetLayout.maxRows,
+                moreTakesARow: Bool = false, autoSwitchOn: Bool = false) {
         current = file.activeAccount
         unsavedSeat = current == nil ? file.unsavedSeat : nil
-        let others = UsageOrder.sorted(file.accounts.filter { $0.name != file.active }, now: now)
+        let others = UsageOrder.sorted(file.accounts.filter { $0.name != file.active }, by: sort, now: now)
         let shown = moreTakesARow && others.count > maxRows ? maxRows - 1 : maxRows
         rows = Array(others.prefix(shown))
         hidden = others.count - rows.count

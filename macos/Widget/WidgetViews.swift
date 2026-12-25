@@ -53,7 +53,7 @@ struct InUseWidgetContent: View {
     let entry: UsageEntry
 
     var body: some View {
-        let layout = WidgetLayout(file: entry.file, now: entry.date)
+        let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort)
         let loading = entry.file.isRefreshing(at: entry.date)
         VStack(alignment: .leading, spacing: 7) {
             WidgetHeader(file: entry.file, live: entry.live, now: entry.date, loading: loading)
@@ -73,8 +73,8 @@ struct AccountListWidgetContent: View {
     let entry: UsageEntry
 
     var body: some View {
-        let layout = WidgetLayout(file: entry.file, now: entry.date, maxRows: WidgetLayout.extraLargeRows,
-                                  moreTakesARow: true, autoSwitchOn: entry.autoSwitchOn)
+        let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort,
+                                  maxRows: WidgetLayout.extraLargeRows, moreTakesARow: true, autoSwitchOn: entry.autoSwitchOn)
         let loading = entry.file.isRefreshing(at: entry.date)
         VStack(alignment: .leading, spacing: 7) {
             WidgetHeader(title: "다른 계정", file: entry.file, now: entry.date, loading: loading)
@@ -90,7 +90,7 @@ struct AccountsWidgetContent: View {
     let wide: Bool
 
     var body: some View {
-        let layout = WidgetLayout(file: entry.file, now: entry.date,
+        let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort,
                                   maxRows: wide ? WidgetLayout.extraLargeRows : WidgetLayout.maxRows,
                                   autoSwitchOn: entry.autoSwitchOn)
         // While a refresh runs, the numbers show as skeleton blocks.
