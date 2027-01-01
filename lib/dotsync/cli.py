@@ -9,7 +9,8 @@ import signal
 import sys
 from pathlib import Path
 from typing import Sequence
-from dotsync import __version__, accounts, cli_json, cli_sessions, locks
+from dotsync import __version__, accounts, cli_json, cli_sessions, codex_accounts, locks
+from dotsync.account_folders import AccountError, UnsavedLoginError
 from dotsync.apps import APP_CLASSES, APP_NAMES
 from dotsync.config import (
     Config,
@@ -39,6 +40,25 @@ def _add_sync_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", help=_JSON_HELP)
 
 
+def _add_account_commands(parser: argparse.ArgumentParser, *, tool: str, site: str):
+    """The commands `account` and `codex-account` share."""
+    sub = parser.add_subparsers(dest="account_cmd", required=True)
+    login = sub.add_parser("login", help=f"save the {site} account the browser approves under a name")
+    login.add_argument("name")
+    use = sub.add_parser("use", help=f"make {tool} use a saved account")
+    use.add_argument("name")
+    use.add_argument("--yes", action="store_true", help="drop an unsaved login in use")
+    remove = sub.add_parser("remove", help="log out a saved account and delete it")
+    remove.add_argument("name")
+    rename = sub.add_parser("rename", help="change the name shown for an account")
+    rename.add_argument("name")
+    rename.add_argument("label")
+    usage = sub.add_parser("usage", help="each account's 5-hour and weekly usage (no tokens spent)")
+    for command in (login, use, remove, rename, usage):
+        command.add_argument("--json", action="store_true", help=_JSON_HELP)
+    return sub
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="dotsync", description="Sync app configs with a folder, for dotsync.app."
@@ -64,27 +84,17 @@ def _build_parser() -> argparse.ArgumentParser:
     pull = sub.add_parser("pull", help="sync folder → local app configs")
     _add_sync_args(pull)
 
-    account = sub.add_parser("account", help="save Claude Code logins and switch between them")
-    account_sub = account.add_subparsers(dest="account_cmd", required=True)
-    account_login = account_sub.add_parser(
-        "login", help="save the claude.ai account the browser approves under a name"
+    _add_account_commands(
+        sub.add_parser("account", help="save Claude Code logins and switch between them"),
+        tool="Claude", site="claude.ai",
     )
-    account_login.add_argument("name")
-    account_use = account_sub.add_parser("use", help="make Claude use a saved account")
-    account_use.add_argument("name")
-    account_use.add_argument(
-        "--yes", action="store_true", help="drop an unsaved login in use"
+    codex_sub = _add_account_commands(
+        sub.add_parser("codex-account", help="save Codex (ChatGPT) logins and switch between them"),
+        tool="Codex", site="ChatGPT",
     )
-    account_remove = account_sub.add_parser("remove", help="log out a saved account and delete it")
-    account_remove.add_argument("name")
-    account_rename = account_sub.add_parser("rename", help="change the name shown for an account")
-    account_rename.add_argument("name")
-    account_rename.add_argument("label")
-    account_usage = account_sub.add_parser(
-        "usage", help="each account's 5-hour and weekly usage (no tokens spent)"
-    )
-    for account_cmd in (account_login, account_use, account_remove, account_rename, account_usage):
-        account_cmd.add_argument("--json", action="store_true", help=_JSON_HELP)
+    codex_save = codex_sub.add_parser("save", help="save the login Codex uses now under a name")
+    codex_save.add_argument("name")
+    codex_save.add_argument("--json", action="store_true", help=_JSON_HELP)
 
     cli_sessions.add_parser(sub)
 
@@ -204,18 +214,26 @@ def cmd_to(args) -> int:
 
 
 def cmd_account(args) -> int:
-    """Every account command changes logins or runs Claude, so it holds the
-    accounts lock."""
+    return _run_account(args, accounts.locked, _account_result)
+
+
+def cmd_codex_account(args) -> int:
+    return _run_account(args, codex_accounts.locked, _codex_account_result)
+
+
+def _run_account(args, locked, result_of) -> int:
+    """Every account command changes logins or runs the tool, so it holds the
+    tool's accounts lock."""
     if args.account_cmd == "login":
         # The dotsync app cancels a login with SIGTERM; handle it like
         # Ctrl-C so the login stops and cleans up instead of dying mid-way.
         signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
-        with accounts.locked():
-            result = _account_result(args)
-    except accounts.AccountError as e:
+        with locked():
+            result = result_of(args)
+    except (AccountError, locks.LockBusy) as e:
         error = {"code": e.code, "message": str(e)}
-        if isinstance(e, accounts.UnsavedLoginError):
+        if isinstance(e, UnsavedLoginError):
             error["email"] = e.email
         print(json.dumps({"error": error}, ensure_ascii=False))
         return 1
@@ -247,6 +265,27 @@ def _account_result(args) -> dict:
     raise AssertionError(f"unknown account command {args.account_cmd}")
 
 
+def _codex_account_result(args) -> dict:
+    if args.account_cmd == "save":
+        codex_accounts.save(args.name)
+        return codex_accounts.account_info(args.name)
+    if args.account_cmd == "login":
+        codex_accounts.login(args.name)
+        return codex_accounts.account_info(args.name)
+    if args.account_cmd == "use":
+        still_on_old = codex_accounts.use(args.name, allow_unsaved_overwrite=args.yes)
+        return {**codex_accounts.account_info(args.name), "still_on_old": still_on_old}
+    if args.account_cmd == "remove":
+        codex_accounts.remove(args.name)
+        return {"removed": args.name}
+    if args.account_cmd == "rename":
+        codex_accounts.rename(args.name, args.label)
+        return codex_accounts.account_info(args.name)
+    if args.account_cmd == "usage":
+        return codex_accounts.usage()
+    raise AssertionError(f"unknown codex-account command {args.account_cmd}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if not getattr(args, "json", False):
@@ -262,6 +301,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_to(args)
     if args.cmd == "account":
         return cmd_account(args)
+    if args.cmd == "codex-account":
+        return cmd_codex_account(args)
     return cli_sessions.run(args)
 
 

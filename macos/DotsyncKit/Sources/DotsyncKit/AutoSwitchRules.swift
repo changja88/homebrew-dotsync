@@ -47,6 +47,35 @@ public enum AutoSwitchRules {
     /// account's numbers once or twice; that is no reason to refetch.
     public static let quietAfterSwitch: TimeInterval = 5 * 60
 
+    /// How often Codex's usage is read while Codex works, in seconds.
+    public static let codexCheckInterval = 5 * 60
+    /// launchd's timer and the folder's changes do not come to the second.
+    static let codexCheckSlack: TimeInterval = 30
+    /// Reading the usage starts a Codex, which writes its log once more.
+    static let codexOwnTrace: TimeInterval = 5
+
+    /// Whether the checker reads Codex's usage now: five minutes after the
+    /// last time it was read or tried, if Codex has worked since, or the
+    /// account in use had reached a limit and is still there. A try counts
+    /// though it failed: each writes to the folder, which wakes the checker.
+    public static func codexProbeIsDue(_ settings: AutoSwitchSettings, file: UsageFile, lastUse: Date?,
+                                       now: Date) -> Bool {
+        guard settings.enabled else { return false }
+        if let rest = settings.restUntil, rest > now { return false }
+        let last = [file.fetchedAt, settings.lastRefetchAt].compactMap { $0 }.max() ?? .distantPast
+        guard now.timeIntervalSince(last) >= TimeInterval(codexCheckInterval) - codexCheckSlack else { return false }
+        if let active = file.activeAccount, trigger(for: active, now: now) != nil { return true }
+        guard let lastUse, let fetched = file.fetchedAt else { return true }
+        return lastUse.timeIntervalSince(fetched) > codexOwnTrace
+    }
+
+    /// What a fresh reading of Codex's usage asks for: a switch or nothing.
+    public static func codexNeedsSwitch(_ file: UsageFile, now: Date) -> Bool {
+        guard file.lastError == nil, file.unsavedSeat == nil, let active = file.activeAccount, active.status == .ok
+        else { return false }
+        return trigger(for: active, now: now) != nil
+    }
+
     /// A window's use now: none once it has reset, and none when unread.
     public static func percent(_ window: UsageWindow?, now: Date) -> Int {
         guard let window else { return 0 }

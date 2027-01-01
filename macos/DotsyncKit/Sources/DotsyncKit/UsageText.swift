@@ -104,6 +104,18 @@ public enum UsageText {
         return .fetched(fetchedAt)
     }
 
+    /// One header over several tools: a refresh or a failure of any of them,
+    /// otherwise the time of the oldest numbers, so none reads as newer than
+    /// it is.
+    public static func updateStatus(over statuses: [UpdateStatus]) -> UpdateStatus {
+        if statuses.contains(.refreshing) { return .refreshing }
+        if statuses.contains(.failed) { return .failed }
+        let times = statuses.compactMap { status -> Date? in
+            if case .fetched(let at) = status { at } else { nil }
+        }
+        return times.min().map(UpdateStatus.fetched) ?? .never
+    }
+
     /// A window's reset as the widget counts down to it.
     public enum Countdown: Equatable, Sendable {
         case unknown, passed

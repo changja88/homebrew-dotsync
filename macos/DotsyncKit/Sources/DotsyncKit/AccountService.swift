@@ -1,7 +1,8 @@
 import Foundation
 
 public enum UseOutcome: Equatable, Sendable {
-    case switched(UsageFile)
+    /// `stillOnOld`: what may not have followed (`AccountText.stillOnOld`).
+    case switched(UsageFile, stillOnOld: [String] = [])
     /// The login Claude uses isn't saved; switching would drop it.
     case needsConfirmation(email: String?)
     case failed(CLIError)
@@ -22,9 +23,10 @@ public struct AccountService: Sendable {
     }
 
     /// Homebrew's dotsync and the app group's usage.json; nil when either is missing.
-    public static func standard(didSave: @escaping @Sendable () -> Void = {}) -> AccountService? {
-        guard let executable = DotsyncCLI.locate(), let store = UsageStore.shared() else { return nil }
-        return AccountService(cli: DotsyncCLI(executable: executable), store: store, didSave: didSave)
+    public static func standard(_ tool: AccountTool = .claude,
+                                didSave: @escaping @Sendable () -> Void = {}) -> AccountService? {
+        guard let executable = DotsyncCLI.locate(), let store = UsageStore.shared(tool) else { return nil }
+        return AccountService(cli: DotsyncCLI(executable: executable, accountTool: tool), store: store, didSave: didSave)
     }
 
     public func current() -> UsageFile {
@@ -67,8 +69,9 @@ public struct AccountService: Sendable {
     }
 
     public func use(_ name: String, overwriteUnsaved: Bool = false) async -> UseOutcome {
+        let info: AccountInfo
         do {
-            _ = try await cli.use(name, overwriteUnsaved: overwriteUnsaved)
+            info = try await cli.use(name, overwriteUnsaved: overwriteUnsaved)
         } catch {
             let failure = Self.cliError(error)
             if failure.code == "unsaved_login" {
@@ -77,12 +80,21 @@ public struct AccountService: Sendable {
             return .failed(failure)
         }
         save(UsageMerge.switched(current(), to: name))
-        return .switched(await refresh())
+        return .switched(await refresh(), stillOnOld: info.stillOnOld ?? [])
     }
 
     public func login(_ name: String) async -> Result<AccountInfo, CLIError> {
         do {
             return .success(try await cli.login(name))
+        } catch {
+            return .failure(Self.cliError(error))
+        }
+    }
+
+    /// Keeps the login in use as `name`, without the browser.
+    public func save(_ name: String) async -> Result<AccountInfo, CLIError> {
+        do {
+            return .success(try await cli.save(name))
         } catch {
             return .failure(Self.cliError(error))
         }

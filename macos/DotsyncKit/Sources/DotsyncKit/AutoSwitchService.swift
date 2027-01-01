@@ -8,11 +8,18 @@ public struct AutoSwitchService: Sendable {
     public let accounts: AccountService
     public let store: AutoSwitchStore
     let gate: RefreshGate
+    /// Codex's account changes only between answers: how often a switch tries
+    /// again, and for how long before it leaves it to the next check.
+    let busyRetry: Duration
+    let busyPatience: Duration
 
-    public init(accounts: AccountService, store: AutoSwitchStore, gate: RefreshGate = .shared) {
+    public init(accounts: AccountService, store: AutoSwitchStore, gate: RefreshGate = .shared,
+                busyRetry: Duration = .seconds(10), busyPatience: Duration = .seconds(30 * 60)) {
         self.accounts = accounts
         self.store = store
         self.gate = gate
+        self.busyRetry = busyRetry
+        self.busyPatience = busyPatience
     }
 
     /// The entry written to the log, or nil when there is nothing to note:
@@ -26,6 +33,7 @@ public struct AutoSwitchService: Sendable {
         // Only the fields a run owns: the person may have changed the rest
         // while dotsync worked.
         try? store.updateSettings { settings in
+            settings.waitingSince = nil
             if request == .refetch { settings.lastRefetchAt = now }
             if outcome.switched {
                 settings.lastSwitchAt = now
@@ -96,15 +104,42 @@ public struct AutoSwitchService: Sendable {
             return Outcome(entry: entry(.noCandidate, reason: trigger.text),
                            rest: (AutoSwitchRules.restAfterNoCandidate, .noCandidate))
         }
-        switch await accounts.use(next.name) {
-        case .switched:
-            return Outcome(entry: entry(.switched, to: next.name, reason: trigger.text), switched: true)
+        switch await useBetweenAnswers(next.name) {
+        case nil:
+            return nil
+        case .switched(_, let stillOnOld):
+            return Outcome(entry: entry(.switched, to: next.name, reason: trigger.text,
+                                        message: AccountText.stillOnOld(stillOnOld)), switched: true)
+        case .failed(let error) where error.code == Self.busyCode:
+            // Nothing to note: the next check finds the limit still reached.
+            return Outcome()
         case .needsConfirmation:
-            // Claude's login changed since the probe; it isn't saved, so it stays.
+            // The tool's login changed since the probe; it isn't saved, so it stays.
             return Outcome(entry: entry(.unsavedLogin, reason: trigger.text))
         case .failed(let error):
             return Outcome(entry: entry(.failed, reason: trigger.text, message: error.message),
                            rest: (AutoSwitchRules.restAfterFailure, .failed))
+        }
+    }
+
+    private static let busyCode = "codex_busy"
+
+    /// `use`, tried again while Codex answers: a switch would cut the answers
+    /// off. nil when auto switch was turned off meanwhile.
+    private func useBetweenAnswers(_ name: String) async -> UseOutcome? {
+        let deadline = ContinuousClock.now + busyPatience
+        while true {
+            let outcome = await accounts.use(name)
+            guard case .failed(let error) = outcome, error.code == Self.busyCode, ContinuousClock.now < deadline
+            else { return outcome }
+            if store.loadSettings().waitingSince == nil {
+                try? store.updateSettings { $0.waitingSince = Date() }
+            }
+            try? await Task.sleep(for: busyRetry)
+            guard store.loadSettings().enabled else {
+                try? store.updateSettings { $0.waitingSince = nil }
+                return nil
+            }
         }
     }
 }

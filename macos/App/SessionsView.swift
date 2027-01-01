@@ -42,7 +42,7 @@ struct SessionsView: View {
     private func header(_ state: ToolSessions) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             HStack(spacing: 12) {
-                ToolTabs(tool: $tool)
+                ToolTabs(tool: $tool, claude: (.claude, "Claude Code"), codex: (.codex, "Codex"))
                 if let list = state.list {
                     Text(SessionText.totals(list)).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                 }
@@ -71,24 +71,26 @@ struct SessionsView: View {
 
 /// The mockup's `.seg`: two 26 pt buttons in a glass capsule, each with its
 /// tool's 7 pt dot; the chosen one is lit.
-struct ToolTabs: View {
-    @Binding var tool: SessionTool
+struct ToolTabs<Tool: Equatable>: View {
+    @Binding var tool: Tool
+    let claude: (value: Tool, title: String)
+    let codex: (value: Tool, title: String)
 
     var body: some View {
         HStack(spacing: 2) {
-            tab(.claude, "Claude Code", dot: Color(red: 0x1f / 255, green: 0x6f / 255, blue: 0xe0 / 255))
-            tab(.codex, "Codex", dot: Color(red: 0xd9 / 255, green: 0x70 / 255, blue: 0))
+            tab(claude, dot: AccountTool.claude.tint)
+            tab(codex, dot: AccountTool.codex.tint)
         }
         .padding(3)
         .background(GlassPanel(cornerRadius: 17))
     }
 
-    private func tab(_ value: SessionTool, _ title: String, dot: Color) -> some View {
-        let chosen = tool == value
-        return Button { tool = value } label: {
+    private func tab(_ tab: (value: Tool, title: String), dot: Color) -> some View {
+        let chosen = tool == tab.value
+        return Button { tool = tab.value } label: {
             HStack(spacing: 6) {
                 Circle().fill(dot).frame(width: 7, height: 7)
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Text(tab.title).font(.system(size: 12, weight: .semibold))
             }
             .padding(.horizontal, 12).frame(height: 26)
             .background { if chosen { GlassPanel(cornerRadius: 13, milk: 0.7, shadowRadius: 0) } }

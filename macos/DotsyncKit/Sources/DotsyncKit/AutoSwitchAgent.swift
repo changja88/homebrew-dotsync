@@ -2,7 +2,9 @@ import Foundation
 
 /// The LaunchAgent behind auto switch: launchd runs the app's own executable
 /// in check mode whenever the app group folder changes (claude-hud writes
-/// live-usage.json there after each answer). The app writes the plist with
+/// live-usage.json there after each answer), and every five minutes too while
+/// Codex's accounts are switched. One agent for both tools: macOS asks the
+/// person to allow each one. The app writes the plist with
 /// real paths when auto switch is turned on — launchd expands no `~`, so a
 /// fixed plist inside the app (SMAppService.agent) can't name the folder.
 public enum AutoSwitchAgent {
@@ -68,14 +70,18 @@ public enum AutoSwitchAgent {
     }
 }
 
-/// The plist's own content: which executable runs, which folder it watches.
+/// The plist's own content: which executable runs, which folder it watches,
+/// and how often it runs besides.
 public struct AgentPlist: Equatable, Sendable {
     public var executable: String
     public var watched: String
+    /// Seconds; nil to run only when the folder changes.
+    public var interval: Int?
 
-    public init(executable: URL, watched: URL) {
+    public init(executable: URL, watched: URL, interval: Int? = nil) {
         self.executable = executable.path
         self.watched = watched.path
+        self.interval = interval
     }
 
     /// nil for a file that isn't this agent's plist.
@@ -86,17 +92,20 @@ public struct AgentPlist: Equatable, Sendable {
         else { return nil }
         self.executable = executable
         self.watched = watched
+        interval = plist["StartInterval"] as? Int
     }
 
-    /// No RunAtLoad or KeepAlive: the check runs only when the folder
-    /// changes, at most every 10 s (launchd's default ThrottleInterval).
+    /// No RunAtLoad or KeepAlive: the check runs only when the folder changes
+    /// or the interval is up, at most every 10 s (launchd's default
+    /// ThrottleInterval).
     public func data() throws -> Data {
-        let plist: [String: Any] = [
+        var plist: [String: Any] = [
             "Label": AutoSwitchAgent.label,
             "ProgramArguments": [executable, AutoSwitchAgent.checkArgument],
             "WatchPaths": [watched],
             "AssociatedBundleIdentifiers": [AutoSwitchAgent.appBundleID],
         ]
+        if let interval { plist["StartInterval"] = interval }
         return try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
     }
 }

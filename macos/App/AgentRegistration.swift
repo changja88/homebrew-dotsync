@@ -3,7 +3,8 @@ import Foundation
 import ServiceManagement
 
 /// Puts the auto-switch LaunchAgent into launchd and takes it out again
-/// (`AutoSwitchAgent` decides its content). `launchctl` runs as the person,
+/// (`AutoSwitchAgent` decides its content). Both tools share the one agent: it
+/// is in while either's auto switch is on. `launchctl` runs as the person,
 /// in their GUI domain: no password. It blocks while launchctl works, so
 /// callers run it off the main actor.
 enum AgentRegistration {
@@ -13,19 +14,20 @@ enum AgentRegistration {
 
     private static var service: String { "gui/\(getuid())/\(AutoSwitchAgent.label)" }
 
-    /// The plist for this copy of the app; nil without the app group folder.
+    /// The plist for this copy of the app and the tools switched on now; nil
+    /// without the app group folder.
     static func wanted() -> AgentPlist? {
         guard let executable = Bundle.main.executableURL,
               let folder = UsageStore.shared()?.fileURL.deletingLastPathComponent() else { return nil }
-        return AgentPlist(executable: executable, watched: folder)
+        return AgentPlist(executable: executable, watched: folder,
+                          interval: isOn(.codex) ? AutoSwitchRules.codexCheckInterval : nil)
     }
 
-    /// Throws `AutoSwitchAgent.InstallFailure` with launchctl's words.
-    static func install(_ plist: AgentPlist) throws {
-        try AutoSwitchAgent.install(plist, at: plistURL, uid: getuid(), launchctl: launchctl)
+    private static func isOn(_ tool: AccountTool) -> Bool {
+        AutoSwitchStore.shared(tool)?.loadSettings().enabled ?? false
     }
 
-    static func remove() {
+    private static func remove() {
         _ = launchctl(["bootout", service])
         try? FileManager.default.removeItem(at: plistURL)
     }
@@ -44,14 +46,17 @@ enum AgentRegistration {
         return AutoSwitchAgent.state(background: background, isLoaded: { launchctl(["print", service]).status == 0 })
     }
 
-    /// At launch: the agent matches the setting and this copy of the app
-    /// (moved, or removed by a Homebrew upgrade until the app is opened).
-    static func reconcile(enabled: Bool) {
+    /// The agent matches both tools' settings and this copy of the app: after
+    /// a tool was turned on or off, and at launch (the app was moved, or a
+    /// Homebrew upgrade took the agent out until the app is opened). Throws
+    /// `AutoSwitchAgent.InstallFailure` with launchctl's words.
+    static func reconcile() throws {
         guard let wanted = wanted() else { return }
         let installed = (try? Data(contentsOf: plistURL)).flatMap(AgentPlist.init(data:))
-        switch AutoSwitchAgent.action(enabled: enabled, installed: installed, wanted: wanted) {
+        switch AutoSwitchAgent.action(enabled: AccountTool.allCases.contains(where: isOn), installed: installed,
+                                      wanted: wanted) {
         case .none: break
-        case .install: try? install(wanted)
+        case .install: try AutoSwitchAgent.install(wanted, at: plistURL, uid: getuid(), launchctl: launchctl)
         case .remove: remove()
         }
     }

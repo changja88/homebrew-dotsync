@@ -26,6 +26,8 @@ public struct AutoSwitchSettings: Codable, Equatable, Sendable {
     public var lastRefetchAt: Date?
     public var restUntil: Date?
     public var restReason: AutoSwitchRestReason?
+    /// Codex's account is due for a switch that waits for its answers to end.
+    public var waitingSince: Date? = nil
 
     public init(enabled: Bool, rule: AutoSwitchRule, excluded: [String], lastSwitchAt: Date? = nil,
                 lastRefetchAt: Date? = nil, restUntil: Date? = nil, restReason: AutoSwitchRestReason? = nil) {

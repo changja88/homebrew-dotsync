@@ -133,10 +133,11 @@ final class Counter: @unchecked Sendable {
 
 @Test func useSwitchesThenRefreshes() async throws {
     let (service, fake) = try makeService()
-    guard case .switched(let file) = await service.use("onelife") else {
+    guard case .switched(let file, let stillOnOld) = await service.use("onelife") else {
         Issue.record("expected a switch"); return
     }
     #expect(file.active == "onelife")
+    #expect(stillOnOld.isEmpty)
     #expect(fake.calls().map { $0[1] } == ["use", "usage"])
 }
 

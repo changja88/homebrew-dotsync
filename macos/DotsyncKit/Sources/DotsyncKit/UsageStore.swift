@@ -3,6 +3,8 @@ import Foundation
 /// usage.json: written by the app, read by the widget. Beside it,
 /// live-usage.json: written by claude-hud, read by both; and
 /// account-sort.json: the accounts' order, chosen in the app, read by both.
+/// Codex's accounts have codex-usage.json and codex-account-sort.json, which
+/// only the app reads, and no live numbers.
 public struct UsageStore: Sendable {
     public static let appGroup = "GR53VV7ZD2.dotsync"
 
@@ -10,17 +12,17 @@ public struct UsageStore: Sendable {
     public let liveURL: URL
     public let sortURL: URL
 
-    public init(directory: URL) {
-        fileURL = directory.appendingPathComponent("usage.json")
-        liveURL = directory.appendingPathComponent("live-usage.json")
-        sortURL = directory.appendingPathComponent("account-sort.json")
+    public init(directory: URL, tool: AccountTool = .claude) {
+        fileURL = directory.appendingPathComponent("\(tool.filePrefix)usage.json")
+        liveURL = directory.appendingPathComponent("\(tool.filePrefix)live-usage.json")
+        sortURL = directory.appendingPathComponent("\(tool.filePrefix)account-sort.json")
     }
 
     /// The store in the app group container the widget can read.
-    public static func shared() -> UsageStore? {
+    public static func shared(_ tool: AccountTool = .claude) -> UsageStore? {
         FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-            .map(UsageStore.init(directory:))
+            .map { UsageStore(directory: $0, tool: tool) }
     }
 
     /// nil before the first save, or when the file can't be read.

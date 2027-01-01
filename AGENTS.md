@@ -20,8 +20,8 @@ app with one JSON object; without `--json` it says so and exits 2.
 ## Core Architecture
 
 - `lib/dotsync/cli.py` owns argparse command dispatch for `config` (`dir`,
-  `apps`), `status`, `push`, `pull`, `account`, and `sessions` — the
-  commands dotsync.app runs, and nothing else.
+  `apps`), `status`, `push`, `pull`, `account`, `codex-account`, and
+  `sessions` — the commands dotsync.app runs, and nothing else.
 - `lib/dotsync/config.py` owns sync-folder discovery and `dotsync.toml`
   persistence. Config lives only at `<sync folder>/dotsync.toml`; the folder
   is found only through the marked `export DOTSYNC_DIR=…` line in the shell
@@ -53,7 +53,7 @@ app with one JSON object; without `--json` it says so and exits 2.
     `busy` after 10 s. Names: `claude-sessions` (exclusive for
     `delete claude` and `recover claude`) and `codex` (exclusive for
     `delete codex` and `cleanup codex --yes`; shared for `push`/`pull`/`status`
-    of the `codex` app). `~/.claude.json` writers use `accounts.locked()`.
+    of the `codex` app and for `codex-account use`/`usage`). `~/.claude.json` writers use `accounts.locked()`.
   - Log (`sessions/log.py`): every delete, recover and `cleanup --yes` writes
     `~/Library/Logs/dotsync/sessions-<timestamp>-<pid>.json` (mode 0600, even
     when stopped) with ids, paths and outcomes, never titles or transcript or
@@ -111,14 +111,33 @@ app with one JSON object; without `--json` it says so and exits 2.
   the undocumented `get_usage` control request (zero tokens). `--json` output
   and its error codes are the contract the dotsync app depends on — change
   them together with the app. Accounts are separate from syncing: no sync
-  folder, no push/pull.
-- `macos/` is dotsync.app (SwiftUI) and its four widgets ("Claude 계정",
+  folder, no push/pull. `lib/dotsync/account_folders.py` holds what both tools'
+  accounts share: name rule, labels, lock, errors.
+- `lib/dotsync/codex_accounts.py` owns Codex (ChatGPT) account switching
+  (`dotsync codex-account`, the same JSON shapes plus `save` and `use`'s
+  `still_on_old`). A saved login is a Codex home, `~/.codex-accounts/<name>`
+  (0700, `auth.json` 0600); two logins are the same account when user id and
+  workspace id both match. `use` replaces `~/.codex/auth.json` under Codex's
+  own locks (`auth.lock`, then `auth.json.lock`), handing the login there back
+  first. `lib/dotsync/codex_daemon.py` is the WebSocket client of the server
+  behind open Codex windows: `use` refuses with `codex_busy` while a
+  conversation answers (a switch cuts the answer off), and makes the server
+  read the new login with `app/list` `forceRefetch`, a side effect found in
+  Codex 0.180.0, so the result is confirmed with `account/read`. Re-test it
+  with two accounts when Codex changes. `lib/dotsync/codex_usage.py` asks
+  `codex app-server` for `account/rateLimits/read`; limits are told apart by
+  length (300 or 10080 minutes), since a plan without a 5-hour limit has the
+  week first. `codex logout` ends the login at OpenAI: only `remove` runs it.
+- `macos/` is dotsync.app (SwiftUI) and its five widgets ("GPT 계정 목록", "Claude 계정",
   "지금 사용 중", "Claude 계정 목록", "맥 상태"). `macos/DotsyncKit` holds
   everything testable (`swift test --package-path macos/DotsyncKit`): models
   of the `--json` output, usage.json in the app group `GR53VV7ZD2.dotsync`,
   the merge rule, texts, the dotsync runner. The app runs
-  `dotsync account … --json -- <args>`; the Claude widgets only read usage.json
-  and account-sort.json beside it (the list's order, chosen in the window),
+  `dotsync account … --json -- <args>` (`codex-account` for 사용량's GPT tab,
+  whose files are codex-usage.json and codex-account-sort.json; `AccountTool`
+  picks between the two, in widget links and intents too; "지금 사용 중" shows
+  both tools, every other widget one); the widgets only read the usage file
+  and the sort file beside it (the list's order, chosen in the window),
   and their buttons are `AudioPlaybackIntent`s so they run in the app process. "맥 상태" needs
   neither: the widget reads CPU, GPU and RAM itself (`SystemReader`) when its
   timeline is reloaded, and its ↻ is a plain `AppIntent`.
@@ -151,6 +170,14 @@ app with one JSON object; without `--json` it says so and exits 2.
   `dotsync://auto-switch?why=…` in the app without a window. The Cask boots
   the agent out on uninstall and upgrade (no sudo); the app puts it back at
   launch (`AutoSwitchModel.reconcileAgent`).
+  Codex's auto switch has files of its own (codex-auto-switch.json, …-log.json)
+  and shares that one agent, which gets a `StartInterval` of 300 s while it is
+  on. Codex writes its use down for nobody, so `CheckMode.checkCodex` runs
+  `codex-account usage` itself, without the app, when
+  `AutoSwitchRules.codexProbeIsDue` says so (five minutes since the last try,
+  and Codex's log database changed since), and wakes the app only at a limit.
+  `codex_busy` is no failure: `AutoSwitchService` tries `use` again every 10 s
+  for 30 minutes (`waiting_since`), outside the window's queue.
   `macos/project.yml` is XcodeGen (the `.xcodeproj` is generated, not
   committed). `make app` builds, signs (Developer ID, hardened runtime, no
   notarization) and zips; `make release` ships the Formula and the Cask
@@ -195,15 +222,15 @@ app with one JSON object; without `--json` it says so and exits 2.
   user's existing app CLI are acceptable when already part of app behavior.
 - The tool must not create files outside the user-selected sync folder, except
   for the marked shell rc line `config dir` keeps (`shellrc.py`, `cli.py`),
-  and the `~/.claude-accounts/<name>` folders an explicit
-  `dotsync account login` creates for Claude Code, and the lock files and
-  result logs of the session commands (`~/Library/Application Support/dotsync/locks/`,
+  and the `~/.claude-accounts/<name>` and `~/.codex-accounts/<name>` folders
+  an explicit `dotsync account login` or `codex-account login`/`save` creates,
+  and the lock files and result logs of the session commands (`~/Library/Application Support/dotsync/locks/`,
   `~/Library/Logs/dotsync/`).
-- Claude tokens never go into output. Pass them to `security -i` on stdin;
-  only a login too long for one 4096-byte line of it (MCP servers' OAuth
-  tokens share the entry) goes on `security`'s command line, as Claude Code
-  does, because `security -i` keeps only the start of a longer line. Read a
-  Keychain entry back after writing it.
+- Claude and Codex tokens never go into output. Pass Claude's to `security -i`
+  on stdin; only a login too long for one 4096-byte line of it (MCP servers'
+  OAuth tokens share the entry) goes on `security`'s command line, as Claude
+  Code does, because `security -i` keeps only the start of a longer line. Read
+  a Keychain entry back after writing it.
 - Never create `~/.dotsync`, `~/.config/dotsync`, or any hidden global pointer
   file for application state.
 - Public command names are important: `push` means local app config to sync

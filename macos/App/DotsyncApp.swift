@@ -11,8 +11,8 @@ struct DotsyncApp: App {
         // A single Window: the app quits when it closes (Apple's Window docs),
         // and a dotsync:// link opens it again (scene routing for external events).
         Window("dotsync", id: "main") {
-            RootView(accounts: delegate.model, settings: delegate.settings, sessions: delegate.sessions,
-                     autoSwitch: delegate.autoSwitch, quitting: delegate)
+            RootView(accounts: delegate.model, codexAccounts: delegate.codexModel, settings: delegate.settings, sessions: delegate.sessions,
+                     autoSwitch: delegate.autoSwitch, codexAutoSwitch: delegate.codexAutoSwitch, quitting: delegate)
         }
         .windowStyle(.hiddenTitleBar)
         // With no title bar left, the window moves by its background.
@@ -30,9 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// does not wait for a usage refresh. Where the two meet (a Claude push or
     /// pull and an account switch) the CLI's accounts lock takes turns.
     let accountQueue: CommandQueue
+    /// Codex's accounts have a queue of their own: the two tools' commands
+    /// have nothing to wait for in each other.
+    let codexAccountQueue: CommandQueue
     let syncQueue: CommandQueue
     /// Here, not in the App, so quitting can see what it runs.
     let model: AccountsModel
+    let codexModel: AccountsModel
     let settings: SettingsModel
     /// One queue per tool: two commands for the same tool never overlap, while
     /// Claude Code and Codex may run together.
@@ -41,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let sessions: SessionsModel
     /// Its runs take `accountQueue`.
     let autoSwitch: AutoSwitchModel
+    let codexAutoSwitch: AutoSwitchModel
     @ObservationIgnored private var wasActive = false
     /// Set when quitting starts to wait unseen for work in flight.
     @ObservationIgnored private var quitBy: ContinuousClock.Instant?
@@ -77,22 +82,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// dotsync still at work for the window, a widget button, a refresh, or
     /// an auto switch.
     private var isWorking: Bool {
-        accountQueue.running != nil || syncQueue.running != nil || IntentWork.running > 0
-            || RefreshGate.shared.isRunning || longWork != nil || autoSwitch.isRunning
+        accountQueue.running != nil || codexAccountQueue.running != nil || syncQueue.running != nil || IntentWork.running > 0
+            || RefreshGate.shared.isRunning || RefreshGate.codex.isRunning || longWork != nil || autoSwitch.isRunning
+            || codexAutoSwitch.isRunning
             || claudeSessionQueue.running != nil || codexSessionQueue.running != nil
     }
 
     override init() {
         accountQueue = CommandQueue()
+        codexAccountQueue = CommandQueue()
         syncQueue = CommandQueue()
-        model = AccountsModel(queue: accountQueue)
+        model = AccountsModel(tool: .claude, queue: accountQueue)
+        codexModel = AccountsModel(tool: .codex, queue: codexAccountQueue)
         settings = SettingsModel(queue: syncQueue)
         claudeSessionQueue = CommandQueue()
         codexSessionQueue = CommandQueue()
         sessions = SessionsModel(claudeQueue: claudeSessionQueue, codexQueue: codexSessionQueue)
-        autoSwitch = AutoSwitchModel(queue: accountQueue)
+        autoSwitch = AutoSwitchModel(tool: .claude, queue: accountQueue)
+        codexAutoSwitch = AutoSwitchModel(tool: .codex, queue: nil)
         super.init()
         model.isAutoSwitchOn = { [autoSwitch] in autoSwitch.settings.enabled }
+        codexModel.isAutoSwitchOn = { [codexAutoSwitch] in codexAutoSwitch.settings.enabled }
     }
 
     /// The person has used the app since it launched: one the checker opened
@@ -125,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Banners also while the window is in front.
         UNUserNotificationCenter.current().delegate = self
-        autoSwitch.reconcileAgent()
+        AutoSwitchModel.reconcileAgent([autoSwitch, codexAutoSwitch])
         // Only NSWorkspace's own center posts it.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
@@ -214,6 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func waitUnseen(_ sender: NSApplication, for limit: Duration) {
         quitBy = ContinuousClock.now + limit
         model.cancelLogin()
+        codexModel.cancelLogin()
         for window in sender.windows { window.orderOut(nil) }
         Task {
             while isWorking, let quitBy, ContinuousClock.now < quitBy {
@@ -221,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             // A refresh still going is stopped, which puts usage.json back.
             await RefreshGate.shared.settle(within: .zero)
+            await RefreshGate.codex.settle(within: .zero)
             NSApp.terminate(nil)
         }
     }

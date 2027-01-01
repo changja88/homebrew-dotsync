@@ -4,14 +4,17 @@ import Foundation
 public struct DotsyncCLI: Sendable {
     public let executable: URL
     public let environment: [String: String]
+    /// Whose accounts the account commands work on.
+    let accountTool: AccountTool
     /// Where `longRun` commands are registered, so the app can stop them when
     /// the Mac powers off. Tests give each CLI its own.
     let runningCommands: RunningCommands
 
     public init(executable: URL, environment: [String: String] = DotsyncCLI.defaultEnvironment(),
-                runningCommands: RunningCommands = .shared) {
+                accountTool: AccountTool = .claude, runningCommands: RunningCommands = .shared) {
         self.executable = executable
         self.environment = environment
+        self.accountTool = accountTool
         self.runningCommands = runningCommands
     }
 
@@ -52,6 +55,12 @@ public struct DotsyncCLI: Sendable {
         try decode(AccountInfo.self, try await run("login", positionals: [name], stopsOnCancel: true))
     }
 
+    /// Keeps the login in use as `name`, without the browser
+    /// (`AccountTool.savesLoginInUse`).
+    public func save(_ name: String) async throws -> AccountInfo {
+        try decode(AccountInfo.self, try await run("save", positionals: [name]))
+    }
+
     public func rename(_ name: String, to label: String) async throws -> AccountInfo {
         try decode(AccountInfo.self, try await run("rename", positionals: [name, label]))
     }
@@ -60,16 +69,17 @@ public struct DotsyncCLI: Sendable {
         _ = try await run("remove", positionals: [name])
     }
 
-    /// `dotsync account <command> --json [options] -- <positionals>`. The `--`
+    /// `dotsync <group> <command> --json [options] -- <positionals>`, the group
+    /// being `account` or `codex-account`. The `--`
     /// keeps a name or label that starts with "-" from reading as an option.
     /// Only a command that `stopsOnCancel` is stopped (SIGTERM) when the
     /// calling task is cancelled: `usage` only reads, and dotsync turns a
-    /// stopped `login` into a clean cancel. The others write the Keychain and
-    /// Claude's files one after another; they run to the end. The timeout is
+    /// stopped `login` into a clean cancel. The others write the logins and the
+    /// tool's files one after another; they run to the end. The timeout is
     /// long because `login` waits for a browser.
     func run(_ command: String, options: [String] = [], positionals: [String] = [],
              stopsOnCancel: Bool = false) async throws -> Data {
-        let arguments = ["account", command, "--json"] + options + (positionals.isEmpty ? [] : ["--"] + positionals)
+        let arguments = [accountTool.command, command, "--json"] + options + (positionals.isEmpty ? [] : ["--"] + positionals)
         return try await runJSON(arguments, timeout: .seconds(600), stopsOnCancel: stopsOnCancel)
     }
 

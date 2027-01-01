@@ -1,12 +1,21 @@
 import Foundation
 import os
 
-/// One refresh at a time: a caller that arrives while one runs waits for it
+/// One refresh at a time, for each tool: a caller that arrives while one runs waits for it
 /// and gets the same file. People press the widget's ↻ again while it works,
 /// and launching the app for ↻ also starts the window's refresh.
 public actor RefreshGate {
     /// The one the app's window and the widget's buttons share.
     public static let shared = RefreshGate()
+    /// Codex's accounts: their refresh need not wait for Claude's.
+    public static let codex = RefreshGate()
+
+    public static func of(_ tool: AccountTool) -> RefreshGate {
+        switch tool {
+        case .claude: shared
+        case .codex: codex
+        }
+    }
 
     private var running: Task<UsageFile, Never>?
     /// `running != nil`, readable without awaiting the actor.

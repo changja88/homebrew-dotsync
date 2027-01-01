@@ -41,7 +41,7 @@ struct ActiveAccountCard: View {
                 RingMetricView(title: "주간", window: account.sevenDay, now: now)
                 ResetDateBlock(window: account.sevenDay)
             }
-            if account.status != .loginRequired {
+            if model.tool.showsLoginExpiry, account.status != .loginRequired {
                 LoginExpiryBlock(date: account.loginExpiresAt, now: now)
             }
             AccountActions(account: account, isActive: true, now: now, model: model, menuSize: 30)
@@ -84,12 +84,14 @@ struct AccountRow: View {
                 Text(UsageText.resetDate(of: account.sevenDay)).font(.system(size: 13)).monospacedDigit()
                     .frame(width: AccountColumns.reset, alignment: .leading)
             }
-            Group {
-                if account.status != .loginRequired {
-                    LoginExpiryColumn(date: account.loginExpiresAt, now: now)
+            if model.tool.showsLoginExpiry {
+                Group {
+                    if account.status != .loginRequired {
+                        LoginExpiryColumn(date: account.loginExpiresAt, now: now)
+                    }
                 }
+                .frame(width: AccountColumns.login, alignment: .leading)
             }
-            .frame(width: AccountColumns.login, alignment: .leading)
             AccountActions(account: account, isActive: false, now: now, model: model)
                 .frame(width: AccountColumns.actions, alignment: .trailing)
         }

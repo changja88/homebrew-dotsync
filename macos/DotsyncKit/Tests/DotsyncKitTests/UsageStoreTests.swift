@@ -47,10 +47,12 @@ func temporaryDirectory() throws -> URL {
 }
 
 @Test func appLinksRoundTrip() {
-    for link in [AppLink.open, .use("changja00"), .relogin("a.b-c_d")] {
+    for link in [AppLink.open(), .open(.claude), .open(.codex), .use("changja00"), .relogin("a.b-c_d"),
+                 .use("work", .codex), .relogin("work", .codex)] {
         #expect(AppLink(url: link.url) == link)
     }
     #expect(AppLink.use("bob").url.absoluteString == "dotsync://use?name=bob")
+    #expect(AppLink(url: URL(string: "dotsync://use?name=bob&tool=x")!) == .use("bob", .claude))
 }
 
 @Test func appLinksRejectOtherURLs() {
@@ -62,7 +64,7 @@ func temporaryDirectory() throws -> URL {
 @Test func theAutoSwitchLinkRoundTrips() {
     #expect(AppLink.autoSwitch(.switchNow).url.absoluteString == "dotsync://auto-switch?why=switch")
     #expect(AppLink.autoSwitch(.refetch).url.absoluteString == "dotsync://auto-switch?why=refetch")
-    for link in [AppLink.autoSwitch(.switchNow), .autoSwitch(.refetch)] {
+    for link in [AppLink.autoSwitch(.switchNow), .autoSwitch(.refetch), .autoSwitch(.switchNow, .codex)] {
         #expect(AppLink(url: link.url) == link)
     }
     #expect(AppLink(url: URL(string: "dotsync://auto-switch?why=x")!) == nil)

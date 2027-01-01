@@ -1,16 +1,41 @@
 import DotsyncKit
 import SwiftUI
 
-/// The 사용량 menu, as the approved mockup "앱 A": the account in use on top
-/// in a tinted glass card, the others in one glass list under column titles.
+/// The 사용량 menu: the tool tabs, as in 세션, over the chosen tool's accounts.
+struct UsageView: View {
+    let claude: AccountsModel
+    let codex: AccountsModel
+    @Binding var tool: AccountTool
+
+    var body: some View {
+        // A new screen per tool: its scroll position and sheets are its own.
+        AccountsWindow(model: tool == .claude ? claude : codex, tool: $tool).id(tool)
+    }
+}
+
+/// "Claude | GPT": whose accounts 사용량 and 자동 교체 show.
+struct AccountToolTabs: View {
+    @Binding var tool: AccountTool
+
+    var body: some View {
+        ToolTabs(tool: $tool, claude: (.claude, AccountText.accountsName(.claude)),
+                 codex: (.codex, AccountText.accountsName(.codex)))
+    }
+}
+
+/// One tool's accounts, as the approved mockup "앱 A": the account in use on
+/// top in a tinted glass card, the others in one glass list under column titles.
 struct AccountsWindow: View {
     @Bindable var model: AccountsModel
+    @Binding var tool: AccountTool
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(spacing: 0) {
-                ContentHeader(title: "Claude 계정") {
+                ContentHeader(title: "사용량") {
                     HStack(spacing: 12) {
+                        AccountToolTabs(tool: $tool)
+                        Spacer(minLength: 0)
                         // Why the rows have no "사용": auto switch alone switches.
                         if model.isAutoSwitchOn() {
                             Label(AutoSwitchText.onChip, systemImage: "arrow.triangle.2.circlepath")
@@ -35,7 +60,6 @@ struct AccountsWindow: View {
                         .buttonStyle(PillButtonStyle(prominent: true, height: 34))
                         .disabled(model.isBusy)
                     }
-                    .fixedSize()
                 }
                 if let message = model.message {
                     MessageBar(text: message) { model.message = nil }
@@ -52,7 +76,8 @@ struct AccountsWindow: View {
                                                        by: model.sort, now: context.date)
                         if !others.isEmpty {
                             let hasCard = model.file.activeAccount != nil || model.file.unsavedSeat != nil
-                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)", sort: $model.sort)
+                            ColumnHeader(title: "\(hasCard ? "다른 계정" : "계정") \(others.count)", showsLogin: model.tool.showsLoginExpiry,
+                                         sort: $model.sort)
                             VStack(spacing: 0) {
                                 ForEach(Array(others.enumerated()), id: \.element.id) { index, account in
                                     if index > 0 {
@@ -98,6 +123,7 @@ struct AccountsWindow: View {
 /// with the sort button over their actions.
 struct ColumnHeader: View {
     let title: String
+    let showsLogin: Bool
     @Binding var sort: UsageSort
 
     var body: some View {
@@ -105,7 +131,7 @@ struct ColumnHeader: View {
             Text(title).frame(width: AccountColumns.name, alignment: .leading)
             Text("주간").frame(maxWidth: .infinity, alignment: .leading)
             Text("초기화").frame(width: AccountColumns.reset, alignment: .leading)
-            Text("로그인").frame(width: AccountColumns.login, alignment: .leading)
+            if showsLogin { Text("로그인").frame(width: AccountColumns.login, alignment: .leading) }
             SortMenu(sort: $sort)
                 .frame(width: AccountColumns.actions, alignment: .trailing)
                 // Taller than the titles, without moving the list down.
@@ -165,7 +191,7 @@ struct SortMenuLabel: View {
     }
 }
 
-/// Claude is on a login no saved account holds: the card says so and offers
+/// The tool is on a login no saved account holds: the card says so and offers
 /// to save it.
 struct UnsavedSeatCard: View {
     let seat: UnsavedSeat
@@ -182,8 +208,8 @@ struct UnsavedSeatCard: View {
             .frame(width: 190, alignment: .leading)
             RingMetricView(title: "주간", window: seat.sevenDay, now: now)
             ResetDateBlock(window: seat.sevenDay)
-            LoginExpiryBlock(date: seat.loginExpiresAt, now: now)
-            Button("저장하기…") { model.sheet = .add(thenUse: nil) }
+            if model.tool.showsLoginExpiry { LoginExpiryBlock(date: seat.loginExpiresAt, now: now) }
+            Button("저장하기…") { model.askToSaveLoginInUse(thenUse: nil) }
                 .buttonStyle(PillButtonStyle(prominent: true))
                 .disabled(model.isBusy)
         }

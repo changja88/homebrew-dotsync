@@ -17,6 +17,8 @@ public struct WidgetLayout: Equatable, Sendable {
     /// Rows beside the in-use card on the extra large widget, and on the
     /// list-only widget: the other seven of eight accounts.
     public static let extraLargeRows = 7
+    /// Rows on the medium list-only widget, with "외 n개" under them.
+    public static let mediumRows = 2
 
     public var current: AccountUsage?
     public var unsavedSeat: UnsavedSeat?
@@ -82,6 +84,10 @@ public struct WidgetLayout: Equatable, Sendable {
     /// left behind. Remaining times count down by themselves, so a
     /// handful of entries replaces one a minute — WidgetKit renders every
     /// entry on each reload, and sixty of them took seconds and got too big.
+    public static func timelineDates(for files: [UsageFile], now: Date) -> [Date] {
+        [now] + Set(files.flatMap { timelineDates(for: $0, now: now).dropFirst() }).sorted()
+    }
+
     public static func timelineDates(for file: UsageFile, now: Date) -> [Date] {
         let windows = file.accounts.flatMap { [$0.fiveHour, $0.sevenDay] }
             + [file.unsavedSeat?.fiveHour, file.unsavedSeat?.sevenDay]

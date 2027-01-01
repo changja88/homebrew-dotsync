@@ -174,3 +174,12 @@ func after(days: Int = 0, hours: Int = 0, minutes: Int = 0, seconds: Int = 0) ->
 @Test func aSortIsNamedInFullOnItsButton() {
     #expect(UsageSort.allCases.map(UsageText.sortTitle) == ["많이 남은순", "적게 남은순", "초기화 빠른순", "초기화 느린순"])
 }
+
+@Test func aHeaderOverTwoToolsSaysTheOldestTime() {
+    let old = UsageText.UpdateStatus.fetched(after(hours: -5)), new = UsageText.UpdateStatus.fetched(after(minutes: -1))
+    #expect(UsageText.updateStatus(over: [new, old]) == old)
+    #expect(UsageText.updateStatus(over: [new, .never]) == new)
+    #expect(UsageText.updateStatus(over: [new, .failed]) == .failed)
+    #expect(UsageText.updateStatus(over: [.failed, .refreshing]) == .refreshing)
+    #expect(UsageText.updateStatus(over: [.never, .never]) == .never)
+}

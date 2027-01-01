@@ -4,12 +4,15 @@ import Observation
 import UserNotifications
 import WidgetKit
 
-/// The 자동 교체 menu's state, and the run the checker wakes the app for.
-/// A run takes the 사용량 queue, so it never overlaps a command the window
-/// started; the CLI's lock covers commands from elsewhere.
+/// One tool's side of the 자동 교체 menu, and the run the checker wakes the app
+/// for. A run of Claude's takes the 사용량 queue, so it never overlaps a
+/// command the window started. Codex's may wait long for an answer to end, so
+/// it holds no queue: the CLI's lock takes turns, command by command, as it
+/// does with commands from elsewhere.
 @MainActor
 @Observable
 final class AutoSwitchModel {
+    let tool: AccountTool
     private(set) var settings: AutoSwitchSettings
     private(set) var log: [AutoSwitchLogEntry]
     private(set) var agent: AgentState
@@ -19,14 +22,16 @@ final class AutoSwitchModel {
     private(set) var turning: Bool?
     /// Why turning auto switch on failed.
     var message: String?
-    private let queue: CommandQueue
+    private let queue: CommandQueue?
     private let store: AutoSwitchStore?
     /// What the menu shows follows the files, whoever changed them: a list
     /// left stale there turns a click into the wrong account's flip.
     @ObservationIgnored private var watch: FolderWatch?
 
-    init(queue: CommandQueue, store: AutoSwitchStore? = .shared()) {
+    init(tool: AccountTool, queue: CommandQueue?) {
+        self.tool = tool
         self.queue = queue
+        let store = AutoSwitchStore.shared(tool)
         self.store = store
         let settings = store?.loadSettings() ?? .off
         self.settings = settings
@@ -61,7 +66,7 @@ final class AutoSwitchModel {
             }
             try? store.updateSettings { $0.enabled = true }
             do {
-                try await Task.detached { try AgentRegistration.install(wanted) }.value
+                try await Task.detached { try AgentRegistration.reconcile() }.value
             } catch {
                 try? store.updateSettings { $0.enabled = false }
                 let reason = (error as? AutoSwitchAgent.InstallFailure)?.message ?? error.localizedDescription
@@ -69,7 +74,7 @@ final class AutoSwitchModel {
             }
         } else {
             try? store.updateSettings { $0.enabled = false }
-            await Task.detached { AgentRegistration.remove() }.value
+            await Task.detached { try? AgentRegistration.reconcile() }.value
         }
         reload()
         // The widget's 사용 buttons come and go with it.
@@ -96,15 +101,18 @@ final class AutoSwitchModel {
         isRunning = true
         let previous = store.loadLog().first
         var entry: AutoSwitchLogEntry?
-        if let accounts = AccountService.standard(didSave: { WidgetCenter.shared.reloadAllTimelines() }) {
-            await queue.run("자동 교체 중") {
-                entry = await AutoSwitchService(accounts: accounts, store: store).run(request)
+        if let accounts = AccountService.standard(tool, didSave: { WidgetCenter.shared.reloadAllTimelines() }) {
+            let service = AutoSwitchService(accounts: accounts, store: store, gate: .of(tool))
+            if let queue {
+                await queue.run("자동 교체 중") { entry = await service.run(request) }
+            } else {
+                entry = await service.run(request)
             }
         } else if store.loadSettings().enabled {
             // Resting keeps every new live number from waking the app again.
             entry = AutoSwitchService.recordUnavailable(store, message: "dotsync를 찾을 수 없어요")
         }
-        if let entry, let notice = AutoSwitchText.notification(for: entry, previous: previous, labels: labels()) {
+        if let entry, let notice = AutoSwitchText.notification(for: entry, previous: previous, labels: labels(), tool: tool) {
             await AutoSwitchNotices.post(notice)
         }
         reload()
@@ -114,17 +122,16 @@ final class AutoSwitchModel {
         AppHooks.afterIntent?()
     }
 
-    /// At launch: the agent follows the setting and this copy of the app.
-    func reconcileAgent() {
-        let enabled = settings.enabled
+    /// At launch: the agent follows the tools' settings and this copy of the app.
+    static func reconcileAgent(_ models: [AutoSwitchModel]) {
         Task {
-            await Task.detached { AgentRegistration.reconcile(enabled: enabled) }.value
-            agent = AgentRegistration.state(enabled: enabled)
+            await Task.detached { try? AgentRegistration.reconcile() }.value
+            for model in models { model.reload() }
         }
     }
 
     private func labels() -> [String: String] {
-        Dictionary((UsageStore.shared()?.load()?.accounts ?? []).map { ($0.name, $0.label) },
+        Dictionary((UsageStore.shared(tool)?.load()?.accounts ?? []).map { ($0.name, $0.label) },
                    uniquingKeysWith: { first, _ in first })
     }
 }

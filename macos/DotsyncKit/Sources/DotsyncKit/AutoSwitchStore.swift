@@ -1,7 +1,9 @@
 import Foundation
 
 /// auto-switch.json and auto-switch-log.json, next to usage.json: the app
-/// writes them, the checker and the widget read them.
+/// writes them, the checker and the widget read them. Codex's are
+/// codex-auto-switch.json and codex-auto-switch-log.json; the checker notes
+/// there when it last asked for Codex's usage.
 public struct AutoSwitchStore: Sendable {
     public let settingsURL: URL
     public let logURL: URL
@@ -9,16 +11,16 @@ public struct AutoSwitchStore: Sendable {
     /// The newest entries the log keeps.
     static let logLimit = 50
 
-    public init(directory: URL) {
-        settingsURL = directory.appendingPathComponent("auto-switch.json")
-        logURL = directory.appendingPathComponent("auto-switch-log.json")
+    public init(directory: URL, tool: AccountTool = .claude) {
+        settingsURL = directory.appendingPathComponent("\(tool.filePrefix)auto-switch.json")
+        logURL = directory.appendingPathComponent("\(tool.filePrefix)auto-switch-log.json")
     }
 
     /// The store in the app group container, beside usage.json.
-    public static func shared() -> AutoSwitchStore? {
+    public static func shared(_ tool: AccountTool = .claude) -> AutoSwitchStore? {
         FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: UsageStore.appGroup)
-            .map(AutoSwitchStore.init(directory:))
+            .map { AutoSwitchStore(directory: $0, tool: tool) }
     }
 
     /// Off until it is turned on, and when the file can't be read.

@@ -12,7 +12,7 @@ A macOS app that consolidates your app configs into **one folder of your choice*
 
 dotsync consolidates your macOS app configs (Claude Code, Codex CLI, Herdr, agent skills from `npx skills`, Ghostty, BetterTouchTool, zsh) into **one folder of your choice** and keeps it in two-way sync with the apps. That folder can be anywhere — a fresh directory like `~/my-configs`, or a folder you already track in git or sync via iCloud Drive. Tool (dotsync) and data (the folder) are separated, so setting up a new Mac is just a matter of bringing the folder along.
 
-You use it through **dotsync.app**: its 설정 menu syncs the configs, 사용량 switches Claude Code accounts, and 세션 cleans up Claude Code and Codex sessions.
+You use it through **dotsync.app**: its 설정 menu syncs the configs, 사용량 switches Claude Code and Codex (GPT) accounts, and 세션 cleans up Claude Code and Codex sessions.
 
 ### Install
 
@@ -39,8 +39,8 @@ On a new Mac: bring the folder (`git clone`, iCloud Drive), choose it in 설정,
 **dotsync creates no files or directories on your machine outside the sync folder you chose, with these exceptions:**
 
 - One marked line in your shell rc, `export DOTSYNC_DIR="…"`, under the comment ``# Added by `dotsync init` — points dotsync at your sync folder.``. It is how dotsync finds the folder: dotsync.app has no shell environment, so dotsync reads that line (it never runs it), as long as the folder holds a `dotsync.toml`. Choosing another folder rewrites it (a line you added by hand gets the comment); with no rc file at all, dotsync starts `~/.bash_profile` with it, so a `~/.zshrc` from your other Mac can still come down.
-- `~/.claude-accounts/` — the Claude Code logins of the 사용량 menu.
-- What the session commands keep: lock files in `~/Library/Application Support/dotsync/locks/` and result logs in `~/Library/Logs/dotsync/` (see [section 5](#5-clean-up-claude-code-and-codex-sessions)).
+- `~/.claude-accounts/` and `~/.codex-accounts/` — the Claude Code and Codex logins of the 사용량 menu.
+- What the session commands keep: lock files in `~/Library/Application Support/dotsync/locks/` and result logs in `~/Library/Logs/dotsync/` (see [section 6](#6-clean-up-claude-code-and-codex-sessions)).
 
 All settings live in `<sync folder>/dotsync.toml`.
 
@@ -99,7 +99,7 @@ A pull keeps the local marketplace/plugin tables and replaces the rest of `confi
 
 #### 4. Claude Code accounts and widgets
 
-The 사용량 menu keeps several claude.ai logins and switches the one Claude Code uses — the same effect as `/login`, without the browser each time. Running sessions follow the switch the way they follow a `/login`. It shows each account's weekly usage and when it resets (Claude's $200 plan has no 5-hour limit since 2026-10-30), how long its login has left, and adds, logs in again, renames and removes accounts. The button over the list sorts the other accounts by usage left or by reset date, either way round, and the widgets follow it. Accounts whose week is used up always come after the rest, sorted the same way among themselves.
+The 사용량 menu's Claude tab keeps several claude.ai logins and switches the one Claude Code uses — the same effect as `/login`, without the browser each time. Running sessions follow the switch the way they follow a `/login`. It shows each account's weekly usage and when it resets (Claude's $200 plan has no 5-hour limit since 2026-10-30), how long its login has left, and adds, logs in again, renames and removes accounts. The button over the list sorts the other accounts by usage left or by reset date, either way round, and the widgets follow it. Accounts whose week is used up always come after the rest, sorted the same way among themselves.
 
 - Claude Code saves each account itself: adding one runs `claude auth login` with `CLAUDE_CONFIG_DIR=~/.claude-accounts/<name>`, so the tokens stay in that folder's Keychain entry.
 - 사용 copies that login into Claude's default Keychain entry and the account details into `~/.claude.json`. It first hands the login in use back to its own account, because Claude refreshes tokens as it runs and a used refresh token stops working.
@@ -112,14 +112,15 @@ The 사용량 menu keeps several claude.ai logins and switches the one Claude Co
 Widgets — add one from Edit Widgets, on the desktop or in Notification Center:
 
 - "Claude 계정" (large or extra large): the account in use and the other accounts together.
-- "지금 사용 중" (medium): the account in use alone.
-- "Claude 계정 목록" (large): the other accounts, up to seven (with more, six and "외 n개"). Under "지금 사용 중" in Notification Center, the two read as one tall widget.
+- "지금 사용 중" (medium): the accounts Claude and GPT use now, side by side. Without a GPT login, Claude's alone. Its time is the older of the two; ↻ reads both.
+- "Claude 계정 목록" (large): Claude's other accounts, up to seven (with more, six and "외 n개"). Under "지금 사용 중" in Notification Center, the two read as one tall widget.
+- "GPT 계정 목록" (medium or large): the same for GPT's other accounts, up to two in medium. Claude's and GPT's accounts never share a list.
 - From three days before an account's login expires, its card or row says so ("로그인 2일 남음"); a press opens its 다시 로그인. A login can only be renewed in the browser.
 - "맥 상태" (small or medium): this Mac's CPU, GPU and RAM use, read when the widget redraws (about every 15 minutes, or ↻ at once). It runs nothing in between.
 
-On a widget, ↻ refreshes (about 10 s, no tokens) and "사용" switches Claude. The app runs only while you use it; with auto switch on, only a short check runs in the background (below). An install or update stops the widget that was running, so the new one takes over. If a widget still stays blank, open the app once: it reloads the widgets.
+On a widget, ↻ refreshes (about 10 s, no tokens) and "사용" switches the account (while Codex is answering, GPT's does not, and a notification says so). The app runs only while you use it; with auto switch on, only a short check runs in the background (below). An install or update stops the widget that was running, so the new one takes over. If a widget still stays blank, open the app once: it reloads the widgets.
 
-Auto switch — the 자동 교체 menu, off until you turn it on:
+Auto switch — the Claude tab of the 자동 교체 menu, off until you turn it on (GPT's is its own: [section 5](#5-gpt-codex-accounts)):
 
 - When the account in use reaches 90% of its 5-hour window or 98% of its week, dotsync switches Claude to another saved account: the one with the least weekly use (균등 사용), or the one whose week resets soonest (주간 초기화 가까운 순). Any account below both limits qualifies, except the ones you exclude.
 - It needs the live usage claude-hud writes: set claude-hud's `display.externalUsageWritePath` to `~/Library/Group Containers/GR53VV7ZD2.dotsync/live-usage.json` (as an absolute path).
@@ -129,7 +130,27 @@ Auto switch — the 자동 교체 menu, off until you turn it on:
 - While it's on, "사용" is gone from the window and the widgets: turn it off to switch by hand. Claude's own `/login` can't be stopped; on a login dotsync hasn't saved, auto switch waits until you save it.
 - An update removes the background item until you open the new app (after "Open Anyway"), which puts it back.
 
-#### 5. Clean up Claude Code and Codex sessions
+#### 5. GPT (Codex) accounts
+
+The GPT tab of 사용량 does the same for the ChatGPT logins Codex uses: each account's weekly usage and reset, 사용, add, log in again, rename and remove. Conversations in open Codex windows go on with the new account from their next question; nothing has to be closed.
+
+- Codex saves each account itself: adding one runs `codex login` with `CODEX_HOME=~/.codex-accounts/<name>`. Codex keeps a login in a file (`auth.json`), so these folders are readable by you alone; keep them out of backups you share. The login Codex uses now can be saved without the browser.
+- 사용 puts the account's login in the place of `~/.codex/auth.json`, after handing the one in use back to its own account, then has the background server of the open Codex windows read it and checks that it did.
+- A switch during an answer would cut the answer off, so dotsync refuses while any conversation is answering.
+- Having the server read the login again is a side effect of Codex's app list (tested with Codex 0.180.0), not a documented feature, so a Codex update may end it. The app says so when the server did not confirm the new account; `codex app-server daemon restart` then does it.
+- The ChatGPT app reads the login when it starts: quit and open it again after a switch. A `codex exec` already running finishes on its old account.
+- Codex's own `/resume` list leaves out conversations started with another account; `codex resume <id>` still opens them.
+- Codex must keep its login in a file, as it does by default (`cli_auth_credentials_store`).
+- Usage comes from Codex itself (`codex app-server`), so it spends no tokens. It is read when the app opens and when you press ↻ or 새로고침, and every five minutes while GPT's auto switch is on and Codex works.
+
+Auto switch — the GPT tab of the 자동 교체 menu, off until you turn it on. Its rule, its excluded accounts and its log are apart from Claude's:
+
+- At 98% of the week, or 90% of the 5-hour window on a plan that has one, dotsync switches Codex to another saved account. It needs two saved accounts.
+- Codex reports its use to nobody, so the background check asks it every five minutes, only after Codex has worked since the last time. It is the same LaunchAgent as Claude's, run on a timer too.
+- It switches between answers. While a conversation is answering it keeps trying for 30 minutes, then the next check goes on. Until then the work runs on the old account, and may reach its limit.
+- OpenAI's terms forbid getting around rate limits. Whether switching accounts at the limit is allowed for yours is for you to judge.
+
+#### 6. Clean up Claude Code and Codex sessions
 
 The 세션 menu lists, deletes and recovers the sessions Claude Code and Codex keep on disk. Sessions need no sync folder, and push/pull never touch them.
 
@@ -157,13 +178,14 @@ dotsync push|pull <app>|--all --dry-run|--yes --json   # preview, or apply
 dotsync config dir --json -- <folder>
 dotsync config apps <app,app,…> --json
 dotsync account login|use [--yes]|rename|remove|usage --json -- <args>
+dotsync codex-account save|login|use [--yes]|rename|remove|usage --json -- <args>
 dotsync sessions list|delete|recover|cleanup … --json
 dotsync --version
 ```
 
 - Each prints exactly one JSON object on stdout; anything else goes to stderr. Failures are `{"error": {"code": …, "message": …}}` with exit status 1. Without `--json` a command prints that dotsync is run by dotsync.app and exits 2.
 - Long session commands write `dotsync-progress <done>/<total>` lines to stderr; the app draws its progress from them.
-- Commands that change the same tool wait for each other through lock files in `~/Library/Application Support/dotsync/locks/`: `claude-sessions.lock` (`delete claude`, `recover claude`) and `codex.lock` (`delete codex`, `cleanup codex --yes`; push/pull/status of `codex` hold it shared). Account commands hold `~/.claude-accounts/.lock`. A lock not free within 10 seconds fails with `busy`.
+- Commands that change the same tool wait for each other through lock files in `~/Library/Application Support/dotsync/locks/`: `claude-sessions.lock` (`delete claude`, `recover claude`) and `codex.lock` (`delete codex`, `cleanup codex --yes`; push/pull/status of `codex` and `codex-account use|usage` hold it shared). Account commands hold `~/.claude-accounts/.lock` or `~/.codex-accounts/.lock`. A lock not free within 10 seconds fails with `busy`.
 
 ### Adding a new app
 
@@ -177,7 +199,7 @@ See `docs/adding-an-app.md`. A simple file-based app is one module + one line in
 
 dotsync는 macOS의 앱 설정(Claude Code, Codex CLI, Herdr, `npx skills`로 설치한 agent skill, Ghostty, BetterTouchTool, zsh)을 **사용자가 지정한 단일 폴더**에 모아서 양방향으로 동기화한다. 그 폴더는 어디든 OK — 새 폴더(`~/my-configs`)일 수도 있고, 이미 git이나 iCloud Drive로 관리 중인 폴더일 수도 있다. 도구(dotsync)와 데이터(폴더)를 분리해서, 새 Mac 셋업도 폴더만 옮겨오면 끝난다.
 
-**dotsync.app**으로 쓴다. 설정 메뉴에서 설정을 동기화하고, 사용량에서 Claude Code 계정을 바꾸고, 세션에서 Claude Code와 Codex 세션을 정리한다.
+**dotsync.app**으로 쓴다. 설정 메뉴에서 설정을 동기화하고, 사용량에서 Claude Code와 Codex(GPT) 계정을 바꾸고, 세션에서 Claude Code와 Codex 세션을 정리한다.
 
 ### 설치
 
@@ -204,8 +226,8 @@ brew install --cask changja88/dotsync/dotsync-app   # dotsync.app과, 앱이 실
 **dotsync는 사용자가 지정한 sync 폴더 외에는 컴퓨터 어디에도 파일/디렉토리를 만들지 않는다. 예외는 다음뿐이다.**
 
 - 셸 rc의 표식 붙은 한 줄 `export DOTSYNC_DIR="…"`(표식 주석은 ``# Added by `dotsync init` — points dotsync at your sync folder.``). dotsync는 이 줄로 폴더를 찾는다. dotsync.app에는 셸 환경이 없어서, 그 폴더에 `dotsync.toml`이 있으면 이 줄을 읽는다(실행하지 않고 읽기만 한다). 다른 폴더를 고르면 이 줄을 고쳐 쓰고(손으로 넣은 줄이면 표식 주석도 붙인다), rc 파일이 하나도 없으면 `~/.bash_profile`을 만들어 이 줄을 넣는다. 그래야 다른 맥의 `~/.zshrc`를 그대로 받아올 수 있다.
-- `~/.claude-accounts/` — 사용량 메뉴의 Claude Code 로그인.
-- 세션 명령이 남기는 것: `~/Library/Application Support/dotsync/locks/`의 락 파일과 `~/Library/Logs/dotsync/`의 결과 로그(아래 [5번](#5-claude-code와-codex-세션-정리) 참고).
+- `~/.claude-accounts/`, `~/.codex-accounts/` — 사용량 메뉴의 Claude Code, Codex 로그인.
+- 세션 명령이 남기는 것: `~/Library/Application Support/dotsync/locks/`의 락 파일과 `~/Library/Logs/dotsync/`의 결과 로그(아래 [6번](#6-claude-code와-codex-세션-정리) 참고).
 
 모든 설정은 `<sync 폴더>/dotsync.toml`에 저장된다.
 
@@ -264,7 +286,7 @@ skills_ignore = ["my-tool"]
 
 #### 4. Claude Code 계정과 위젯
 
-사용량 메뉴는 claude.ai 로그인 여러 개를 저장해 두고 Claude Code 가 쓰는 계정을 바꾼다. `/login` 과 같은 효과지만 매번 브라우저를 거치지 않는다. 실행 중인 세션도 `/login` 때처럼 바뀐 계정을 따라간다. 계정별 주간 사용량과 초기화 시각(Claude 의 $200 플랜은 2026-10-30 부터 5시간 제한이 없다), 로그인 남은 기간을 보여주고, 계정 추가, 다시 로그인, 이름 바꾸기, 삭제를 한다. 목록 위 버튼으로 나머지 계정을 많이 남은순, 적게 남은순, 초기화 빠른순, 초기화 느린순으로 정렬하고, 위젯도 같은 순서를 따른다. 주간 한도를 다 쓴 계정은 늘 뒤에 나오고, 그 안에서 같은 기준으로 정렬한다.
+사용량 메뉴의 Claude 탭은 claude.ai 로그인 여러 개를 저장해 두고 Claude Code 가 쓰는 계정을 바꾼다. `/login` 과 같은 효과지만 매번 브라우저를 거치지 않는다. 실행 중인 세션도 `/login` 때처럼 바뀐 계정을 따라간다. 계정별 주간 사용량과 초기화 시각(Claude 의 $200 플랜은 2026-10-30 부터 5시간 제한이 없다), 로그인 남은 기간을 보여주고, 계정 추가, 다시 로그인, 이름 바꾸기, 삭제를 한다. 목록 위 버튼으로 나머지 계정을 많이 남은순, 적게 남은순, 초기화 빠른순, 초기화 느린순으로 정렬하고, 위젯도 같은 순서를 따른다. 주간 한도를 다 쓴 계정은 늘 뒤에 나오고, 그 안에서 같은 기준으로 정렬한다.
 
 - 계정 저장은 Claude Code 가 직접 한다. 계정을 추가하면 `CLAUDE_CONFIG_DIR=~/.claude-accounts/<이름>` 으로 `claude auth login` 을 실행하므로 토큰은 그 폴더의 키체인 항목에 남는다.
 - 사용은 그 로그인을 Claude 의 기본 키체인 항목에, 계정 정보를 `~/.claude.json` 에 복사한다. 그 전에 지금 쓰던 로그인을 원래 계정으로 돌려놓는다. Claude 는 쓰는 동안 토큰을 갱신하고, 한 번 쓴 갱신 토큰은 다시 못 쓰기 때문이다.
@@ -277,14 +299,15 @@ skills_ignore = ["my-tool"]
 위젯 — 위젯 편집에서 추가한다. 바탕화면과 알림 센터 어디에나 놓을 수 있다.
 
 - "Claude 계정"(큰 크기, 아주 큰 크기): 지금 쓰는 계정과 나머지 계정을 함께 본다.
-- "지금 사용 중"(중간 크기): 지금 쓰는 계정만 본다.
-- "Claude 계정 목록"(큰 크기): 나머지 계정을 일곱 개까지 본다(더 많으면 여섯 개와 "외 n개"). 알림 센터에서 "지금 사용 중" 아래에 두면 둘이 긴 위젯 하나처럼 보인다.
+- "지금 사용 중"(중간 크기): Claude 와 GPT 가 지금 쓰는 계정을 나란히 본다. GPT 로그인이 없으면 Claude 만 나온다. 시각은 둘 중 오래된 쪽이고, ↻ 는 둘 다 조회한다.
+- "Claude 계정 목록"(큰 크기): Claude 의 나머지 계정을 일곱 개까지 본다(더 많으면 여섯 개와 "외 n개"). 알림 센터에서 "지금 사용 중" 아래에 두면 둘이 긴 위젯 하나처럼 보인다.
+- "GPT 계정 목록"(중간 크기, 큰 크기): GPT 의 나머지 계정을 같은 모양으로 본다. 중간 크기는 두 개까지다. Claude 계정과 GPT 계정은 한 목록에 섞이지 않는다.
 - 계정의 로그인이 3일 안에 끝나면 그 카드나 줄에 나온다("로그인 2일 남음"). 누르면 그 계정의 다시 로그인으로 간다. 로그인은 브라우저로만 갱신할 수 있다.
 - "맥 상태"(작은 크기, 중간 크기): 이 맥의 CPU, GPU, RAM 사용률을 본다. 위젯을 다시 그릴 때(약 15분마다, ↻ 는 바로) 읽고, 그 사이에는 아무것도 돌지 않는다.
 
-위젯에서 ↻ 는 새로고침(약 10초, 토큰 안 씀), "사용"은 계정을 바꾼다. 앱은 쓸 때만 실행된다. 자동 교체를 켜면 짧은 검사만 뒤에서 돈다(아래). 설치하거나 업데이트하면 실행 중이던 위젯을 끄고 새 위젯이 대신 뜬다. 그래도 위젯이 비어 있으면 앱을 한 번 연다. 앱이 위젯을 다시 그린다.
+위젯에서 ↻ 는 새로고침(약 10초, 토큰 안 씀), "사용"은 계정을 바꾼다(GPT 는 Codex 가 답변 중이면 바꾸지 않고 알림으로 알려준다). 앱은 쓸 때만 실행된다. 자동 교체를 켜면 짧은 검사만 뒤에서 돈다(아래). 설치하거나 업데이트하면 실행 중이던 위젯을 끄고 새 위젯이 대신 뜬다. 그래도 위젯이 비어 있으면 앱을 한 번 연다. 앱이 위젯을 다시 그린다.
 
-자동 교체 — 자동 교체 메뉴. 켜기 전에는 꺼져 있다.
+자동 교체 — 자동 교체 메뉴의 Claude 탭. 켜기 전에는 꺼져 있다(GPT 는 따로 있다: [5번](#5-gptcodex-계정)).
 
 - 지금 쓰는 계정이 5시간 90% 또는 주간 98%에 닿으면 저장된 다른 계정으로 바꾼다. 주간 사용률이 가장 낮은 계정(균등 사용)이나 주간 초기화가 가장 가까운 계정(주간 초기화 가까운 순)을 고른다. 두 기준 아래인 계정은 모두 후보다. 제외한 계정은 고르지 않는다.
 - claude-hud 가 쓰는 실시간 사용량이 필요하다. claude-hud 설정의 `display.externalUsageWritePath` 를 `~/Library/Group Containers/GR53VV7ZD2.dotsync/live-usage.json` (절대 경로)로 둔다.
@@ -294,7 +317,27 @@ skills_ignore = ["my-tool"]
 - 켜져 있는 동안은 앱 창과 위젯에서 "사용"이 사라진다. 손으로 바꾸려면 끄고 바꾼다. Claude 의 `/login` 은 막을 수 없다. dotsync 에 저장 안 된 로그인이면 저장할 때까지 기다린다.
 - 업데이트하면 백그라운드 항목이 지워진다. 새 앱을 열면("Open Anyway" 뒤) 다시 올라간다.
 
-#### 5. Claude Code와 Codex 세션 정리
+#### 5. GPT(Codex) 계정
+
+사용량의 GPT 탭은 Codex 가 쓰는 ChatGPT 로그인으로 같은 일을 한다. 계정별 주간 사용량과 초기화 시각을 보여주고, 사용, 계정 추가, 다시 로그인, 이름 바꾸기, 삭제를 한다. 켜 둔 Codex 창의 대화는 다음 질문부터 바뀐 계정으로 이어진다. 창을 닫지 않아도 된다.
+
+- 계정 저장은 Codex 가 직접 한다. 계정을 추가하면 `CODEX_HOME=~/.codex-accounts/<이름>` 으로 `codex login` 을 실행한다. Codex 는 로그인을 파일(`auth.json`)에 두므로 이 폴더는 본인만 읽을 수 있게 만든다. 남과 나누는 백업에는 넣지 않는다. 지금 Codex 가 쓰는 로그인은 브라우저 없이 저장할 수 있다.
+- 사용은 쓰던 로그인을 원래 계정으로 돌려놓은 뒤 그 계정의 로그인을 `~/.codex/auth.json` 자리에 넣는다. 그리고 켜져 있는 Codex 창들의 백그라운드 서버가 그 파일을 다시 읽게 하고, 정말 바뀌었는지 확인한다.
+- 답변 중에 바꾸면 그 답변이 끊긴다. 그래서 답변 중인 대화가 하나라도 있으면 바꾸지 않는다.
+- 서버가 로그인을 다시 읽는 것은 Codex 앱 목록 기능의 부수 효과이고(Codex 0.180.0 에서 확인) 공식 기능이 아니라서, Codex 업데이트로 막힐 수 있다. 서버가 바뀐 계정을 확인해 주지 않으면 앱이 알려준다. 그때는 `codex app-server daemon restart` 를 실행하면 된다.
+- ChatGPT 앱은 켜질 때 로그인을 읽는다. 바꾼 뒤에는 껐다 켠다. 이미 돌고 있던 `codex exec` 는 원래 계정으로 끝난다.
+- Codex 의 `/resume` 목록에는 다른 계정으로 시작한 대화가 나오지 않는다. `codex resume <id>` 로는 열린다.
+- Codex 가 로그인을 파일에 두어야 한다(기본값, `cli_auth_credentials_store`).
+- 사용량은 Codex 에 직접 묻는다(`codex app-server`). 토큰을 쓰지 않는다. 앱을 열 때, 그리고 ↻ 나 새로고침을 누를 때 조회한다. GPT 자동 교체를 켜 두면 Codex 를 쓰는 동안 5분마다 조회한다.
+
+자동 교체 — 자동 교체 메뉴의 GPT 탭. 켜기 전에는 꺼져 있다. 고르는 기준, 제외할 계정, 기록은 Claude 와 따로 둔다.
+
+- 주간 98%, 또는 5시간 제한이 있는 요금제면 5시간 90%에 닿으면 저장된 다른 계정으로 바꾼다. 저장된 계정이 두 개 이상 있어야 한다.
+- Codex 는 사용량을 따로 알려주지 않는다. 그래서 뒤에서 도는 검사가 5분마다 직접 묻는다. 마지막 조회 뒤에 Codex 를 쓴 경우에만 묻는다. Claude 와 같은 LaunchAgent 이고, 시간마다 한 번씩 더 돈다.
+- 답변과 답변 사이에 바꾼다. 답변 중인 대화가 있으면 30분 동안 계속 시도하고, 그래도 안 되면 다음 검사가 이어서 한다. 그때까지는 원래 계정으로 일하므로 한도에 닿을 수 있다.
+- OpenAI 약관은 사용 한도 우회를 금지한다. 한도에 닿을 때 계정을 바꿔도 되는지는 본인이 판단해야 한다.
+
+#### 6. Claude Code와 Codex 세션 정리
 
 세션 메뉴는 Claude Code와 Codex가 디스크에 쌓아 둔 세션을 보고, 지우고, 되돌린다. 세션은 sync 폴더가 필요 없고, 내보내기·가져오기는 세션을 건드리지 않는다.
 
@@ -322,13 +365,14 @@ dotsync push|pull <app>|--all --dry-run|--yes --json   # 미리보기, 또는 �
 dotsync config dir --json -- <folder>
 dotsync config apps <app,app,…> --json
 dotsync account login|use [--yes]|rename|remove|usage --json -- <args>
+dotsync codex-account save|login|use [--yes]|rename|remove|usage --json -- <args>
 dotsync sessions list|delete|recover|cleanup … --json
 dotsync --version
 ```
 
 - 모두 stdout에 JSON 객체 하나만 출력하고, 나머지는 stderr로 보낸다. 실패는 `{"error": {"code": …, "message": …}}`와 종료 코드 1이다. `--json` 없이 실행하면 dotsync.app이 실행하는 명령이라고 알리고 종료 코드 2로 끝난다.
 - 오래 걸리는 세션 명령은 stderr에 `dotsync-progress <done>/<total>` 줄을 쓰고, 앱이 이걸로 진행 막대를 그린다.
-- 같은 도구를 바꾸는 명령끼리는 `~/Library/Application Support/dotsync/locks/`의 락 파일로 서로 기다린다: `claude-sessions.lock`(`delete claude`, `recover claude`), `codex.lock`(`delete codex`, `cleanup codex --yes`. `codex`의 push/pull/status는 공유로 잡는다). 계정 명령은 `~/.claude-accounts/.lock`을 잡는다. 10초 안에 락이 풀리지 않으면 `busy`로 실패한다.
+- 같은 도구를 바꾸는 명령끼리는 `~/Library/Application Support/dotsync/locks/`의 락 파일로 서로 기다린다: `claude-sessions.lock`(`delete claude`, `recover claude`), `codex.lock`(`delete codex`, `cleanup codex --yes`. `codex`의 push/pull/status와 `codex-account use|usage`는 공유로 잡는다). 계정 명령은 `~/.claude-accounts/.lock`이나 `~/.codex-accounts/.lock`을 잡는다. 10초 안에 락이 풀리지 않으면 `busy`로 실패한다.
 
 ### 새 앱 추가
 

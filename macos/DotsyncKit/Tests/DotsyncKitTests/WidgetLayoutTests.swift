@@ -161,3 +161,10 @@ private func expiring(_ date: Date?) -> AccountUsage {
     // The other accounts change only at their resets, which have entries.
     #expect(WidgetLayout.nextReload(after: now, showsInUse: false) == after(days: 1))
 }
+
+@Test func aWidgetOverTwoToolsChangesAtTheResetsOfBoth() {
+    let claude = file([account("a", week: after(hours: 5))], active: "a")
+    let codex = file([account("g", week: after(hours: 2)), account("h", week: after(hours: 5))], active: "g")
+    #expect(WidgetLayout.timelineDates(for: [claude, codex], now: now) == [now, after(hours: 2), after(hours: 5)])
+    #expect(WidgetLayout.timelineDates(for: [claude, .empty], now: now) == WidgetLayout.timelineDates(for: claude, now: now))
+}

@@ -2,16 +2,24 @@ import DotsyncKit
 import ServiceManagement
 import SwiftUI
 
-/// The 자동 교체 menu (spec 5.7): the switch and one status line, the rule,
-/// the fixed limits, the accounts it never picks, and the latest runs.
+/// The 자동 교체 menu (spec 5.7), one tool at a time: the switch and one status
+/// line, the rule, the fixed limits, the accounts it never picks, and the
+/// latest runs.
 struct AutoSwitchView: View {
     let model: AutoSwitchModel
     let accounts: AccountsModel
+    @Binding var tool: AccountTool
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(spacing: 0) {
-                ContentHeader(title: "자동 교체") { enabledSwitch }
+                ContentHeader(title: "자동 교체") {
+                    HStack(spacing: 12) {
+                        AccountToolTabs(tool: $tool)
+                        Spacer(minLength: 0)
+                        enabledSwitch
+                    }
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let message = model.message {
@@ -59,13 +67,13 @@ struct AutoSwitchView: View {
 
     private func statusPanel(now: Date) -> some View {
         let live = UsageStore.shared()?.loadLive()
-        let status = AutoSwitchText.status(settings: model.settings, agent: model.agent, file: accounts.file,
+        let status = AutoSwitchText.status(tool: model.tool, settings: model.settings, agent: model.agent, file: accounts.file,
                                            live: live, now: now)
         let resting = model.settings.restUntil.map { $0 > now } ?? false
         let icon: (name: String, style: AnyShapeStyle) =
             if !model.settings.enabled { ("pause.circle", AnyShapeStyle(.secondary)) }
             else if model.agent != .on { ("exclamationmark.triangle", AnyShapeStyle(.orange)) }
-            else if live == nil || accounts.file.unsavedSeat != nil { ("exclamationmark.circle", AnyShapeStyle(.orange)) }
+            else if (model.tool == .claude && live == nil) || accounts.file.unsavedSeat != nil { ("exclamationmark.circle", AnyShapeStyle(.orange)) }
             else if resting { ("hourglass", AnyShapeStyle(.secondary)) }
             else { ("eye", AnyShapeStyle(.tint)) }
         return HStack(spacing: 10) {
@@ -110,7 +118,7 @@ struct AutoSwitchView: View {
         Panel(title: "바꾸는 때") {
             VStack(alignment: .leading, spacing: 4) {
                 Text(AutoSwitchText.limits).font(.system(size: 15, weight: .bold))
-                Text("쓰는 계정이 둘 중 하나에 닿으면 다음 계정으로 바꿔요")
+                Text(AutoSwitchText.limitsDetail(model.tool))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

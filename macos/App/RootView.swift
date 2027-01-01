@@ -5,13 +5,17 @@ import SwiftUI
 /// bar is hidden so the rail runs the window's full height (mockup `D-usage`).
 struct RootView: View {
     let accounts: AccountsModel
+    let codexAccounts: AccountsModel
     let settings: SettingsModel
     let sessions: SessionsModel
     let autoSwitch: AutoSwitchModel
+    let codexAutoSwitch: AutoSwitchModel
     /// Quitting that waits here for long work to end.
     let quitting: AppDelegate
     /// Remembered across launches.
     @AppStorage("rail") private var selection: RailItem = .usage
+    /// The tab of 사용량 and 자동 교체: the two are about the same accounts.
+    @AppStorage("usageTab") private var accountTool: AccountTool = .claude
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -25,10 +29,13 @@ struct RootView: View {
                 }
                 Group {
                     switch selection {
-                    case .usage: AccountsWindow(model: accounts)
+                    case .usage: UsageView(claude: accounts, codex: codexAccounts, tool: $accountTool)
                     case .settings: SettingsView(model: settings, codexSessionWork: sessions[.codex].work != nil)
                     case .sessions: SessionsView(model: sessions)
-                    case .autoSwitch: AutoSwitchView(model: autoSwitch, accounts: accounts)
+                    case .autoSwitch:
+                        AutoSwitchView(model: accountTool == .claude ? autoSwitch : codexAutoSwitch,
+                                       accounts: accountTool == .claude ? accounts : codexAccounts, tool: $accountTool)
+                            .id(accountTool)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,15 +51,18 @@ struct RootView: View {
         // The auto-switch checker's link works unseen; every other dotsync://
         // link comes from a usage widget.
         .onOpenURL { url in
-            if case .autoSwitch(let request)? = AppLink(url: url) {
-                Task { await autoSwitch.handle(request) }
+            let link = AppLink(url: url)
+            if case .autoSwitch(let request, let tool)? = link {
+                Task { await (tool == .claude ? autoSwitch : codexAutoSwitch).handle(request) }
                 return
             }
             selection = .usage
-            accounts.handle(url)
+            if let tool = link?.tool { accountTool = tool }
+            (accountTool == .claude ? accounts : codexAccounts).handle(url)
         }
         // Once per window, not on every return to 사용량.
         .task { await accounts.refresh() }
+        .task { await codexAccounts.refresh() }
         .onAppear { quitting.showWindow = { openWindow(id: "main") } }
     }
 }

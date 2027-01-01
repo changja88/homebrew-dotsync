@@ -66,6 +66,9 @@ public struct UsageFile: Codable, Equatable, Sendable {
     public static let empty = UsageFile(
         version: 1, fetchedAt: nil, lastError: nil, active: nil, unsavedSeat: nil, accounts: [])
 
+    /// No account saved and no login in use: the tool isn't used here.
+    public var isEmpty: Bool { accounts.isEmpty && unsavedSeat == nil }
+
     /// The saved account Claude uses now, if any.
     public var activeAccount: AccountUsage? {
         accounts.first { $0.name == active }
@@ -87,6 +90,9 @@ public struct AccountInfo: Codable, Equatable, Sendable {
     public var name: String
     public var label: String
     public var email: String?
+    /// `codex-account use`: what may still be on the account before
+    /// (`AccountText.stillOnOld`).
+    public var stillOnOld: [String]? = nil
 }
 
 /// dotsync's `--json` failure: `{"error": {"code", "message", "email"?}}`.

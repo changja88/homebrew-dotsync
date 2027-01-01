@@ -13,7 +13,7 @@ struct AccountsWidgetView: View {
 
     var body: some View {
         AccountsWidgetContent(entry: entry, wide: family == .systemExtraLarge)
-            .modifier(WidgetChrome())
+            .modifier(WidgetChrome(tool: .claude))
     }
 }
 
@@ -27,15 +27,19 @@ struct InUseWidgetView: View {
 
 struct AccountListWidgetView: View {
     let entry: UsageEntry
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        AccountListWidgetContent(entry: entry).modifier(WidgetChrome())
+        AccountListWidgetContent(entry: entry, medium: family == .systemMedium)
+            .modifier(WidgetChrome(tool: entry.tool))
     }
 }
 
 /// What every dotsync widget wears: Korean, the pastel ground, a tap opens
-/// the app.
+/// the app, at `tool`'s accounts.
 struct WidgetChrome: ViewModifier {
+    var tool: AccountTool? = nil
+
     func body(content: Content) -> some View {
         content
             // Live times are formatted in the environment's language, which is
@@ -43,43 +47,146 @@ struct WidgetChrome: ViewModifier {
             // own locale is overridden by it.
             .environment(\.locale, Locale(identifier: "ko_KR"))
             .containerBackground(for: .widget) { WidgetBackdrop() }
-            .widgetURL(AppLink.open.url)
+            .widgetURL(AppLink.open(tool).url)
     }
 }
 
-/// "지금 사용 중" alone (medium): the header and the card, which takes the
-/// height left.
+/// "지금 사용 중" (medium): the header over the two tools' accounts in use, side
+/// by side (approved mockup "A안"). Without any GPT account, Claude's card
+/// alone, in the whole width.
 struct InUseWidgetContent: View {
     let entry: UsageEntry
 
     var body: some View {
-        let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort)
-        let loading = entry.file.isRefreshing(at: entry.date)
+        let showsCodex = !entry.codex.isEmpty
+        let claude = UsageText.updateStatus(entry.file, live: entry.live, now: entry.date)
+        let codex = UsageText.updateStatus(entry.codex, now: entry.date)
         VStack(alignment: .leading, spacing: 7) {
-            WidgetHeader(file: entry.file, live: entry.live, now: entry.date, loading: loading)
+            WidgetHeader(title: showsCodex ? "지금 사용 중" : "Claude 사용량",
+                         status: showsCodex ? UsageText.updateStatus(over: [claude, codex]) : claude,
+                         // Claude's numbers may be on disk already: drawn
+                         // again, without waking the app to read every
+                         // account. When they fell well below the probe, only
+                         // a probe can say which is true.
+                         refreshes: (UsageMerge.liveIsCurrent(entry.file, entry.live) ? [] : [.claude])
+                             + (showsCodex ? [.codex] : []))
             // From a press of ↻ until the widget is drawn again, the system
             // shows the numbers as loading.
-            InUseCard(layout: layout, now: entry.date, loading: loading, stacked: false, fills: true)
-                .invalidatableContent()
+            Group {
+                if showsCodex {
+                    HStack(spacing: 8) {
+                        InUseHalf(tool: .claude, file: entry.file, now: entry.date)
+                        InUseHalf(tool: .codex, file: entry.codex, now: entry.date)
+                    }
+                } else {
+                    InUseCard(layout: WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort), now: entry.date,
+                              loading: entry.file.isRefreshing(at: entry.date), stacked: false, fills: true)
+                }
+            }
+            .invalidatableContent()
         }
         .padding(14)
     }
 }
 
-/// "Claude 계정 목록" (large): the other accounts, up to seven. Seven rows
-/// 5 pt apart are about 36.7 pt each in the 287 pt under the header; "외 n개"
-/// would not fit under them, so it takes the seventh's place.
+/// One tool's account in use, half the medium widget wide (154 pt): the tool
+/// and the account, the week's ring, and when the week resets.
+struct InUseHalf: View {
+    let tool: AccountTool
+    let file: UsageFile
+    let now: Date
+
+    var body: some View {
+        Link(destination: destination) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 5) {
+                    Circle().fill(tool.tint).frame(width: 7, height: 7)
+                    Text(AccountText.accountsName(tool)).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+                    Spacer(minLength: 4)
+                    Text(title).font(.system(size: 13, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                if isLoginLost {
+                    Label("로그인이 풀렸어요", systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
+                    Spacer(minLength: 0)
+                } else {
+                    numbers.redacted(reason: file.isRefreshing(at: now) ? .placeholder : [])
+                }
+            }
+            // Not a link's blue.
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 11).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(GlassPanel(cornerRadius: 16, tint: tool.tint, tintStrength: 0.14, shadowRadius: 2))
+        }
+    }
+
+    @ViewBuilder private var numbers: some View {
+        HStack(spacing: 9) {
+            UsageRing(percent: week?.percent ?? 0).frame(width: 42, height: 42)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(week.map { "\($0.percent)%" } ?? "—")
+                    .font(.system(size: 21, weight: .bold, design: .rounded)).monospacedDigit()
+                    .opacity(UsageText.isReset(week, now: now) ? 0.4 : 1)
+                CountdownText(reset: week?.resetsAt, now: now, after: true)
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+            }
+        }
+        Spacer(minLength: 0)
+        if let expiry, UsageText.loginExpiresSoon(expiry, now: now) {
+            LoginExpiryLabel(date: expiry, now: now, size: 10.5)
+        } else if current == nil, file.unsavedSeat != nil {
+            Text("저장 안 된 로그인").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.orange)
+        } else if week?.resetsAt != nil {
+            WeekResetLine(window: week, size: 10.5)
+        }
+    }
+
+    private var current: AccountUsage? { file.activeAccount }
+    private var week: UsageWindow? { current?.sevenDay ?? file.unsavedSeat?.sevenDay }
+    private var expiry: Date? { current?.loginExpiresAt }
+    private var isLoginLost: Bool { (current?.status ?? file.unsavedSeat?.status) == .loginRequired }
+
+    private var title: String {
+        current?.label ?? file.unsavedSeat.map { $0.email ?? "알 수 없는 계정" } ?? "로그인 안 됨"
+    }
+
+    /// The account's 다시 로그인 when that is what it needs.
+    private var destination: URL {
+        if let current, isLoginLost || UsageText.loginExpiresSoon(expiry, now: now) {
+            return AppLink.relogin(current.name, tool).url
+        }
+        return AppLink.open(tool).url
+    }
+}
+
+/// "Claude 계정", "GPT 계정": one tool's other accounts. Large holds seven:
+/// seven rows 5 pt apart are about 36.7 pt each in the 287 pt under the
+/// header; "외 n개" would not fit under them, so it takes the seventh's place.
+/// Medium holds two, with room for "외 n개" under them.
 struct AccountListWidgetContent: View {
     let entry: UsageEntry
+    var medium = false
 
     var body: some View {
         let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort,
-                                  maxRows: WidgetLayout.extraLargeRows, moreTakesARow: true, autoSwitchOn: entry.autoSwitchOn)
+                                  maxRows: medium ? WidgetLayout.mediumRows : WidgetLayout.extraLargeRows,
+                                  moreTakesARow: !medium, autoSwitchOn: entry.autoSwitchOn)
         let loading = entry.file.isRefreshing(at: entry.date)
         VStack(alignment: .leading, spacing: 7) {
-            WidgetHeader(title: "다른 계정", file: entry.file, now: entry.date, loading: loading)
-            AccountRows(layout: layout, now: entry.date, loading: loading, nameWidth: 96, spacing: 5)
-            MoreLink(hidden: layout.hidden)
+            WidgetHeader(title: "\(AccountText.accountsName(entry.tool)) 계정",
+                         status: UsageText.updateStatus(entry.file, now: entry.date), refreshes: [entry.tool])
+            if layout.rows.isEmpty {
+                Text("다른 계정이 없어요 — 앱에서 추가해 주세요")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                AccountRows(tool: entry.tool, layout: layout, now: entry.date, loading: loading, nameWidth: 96, spacing: 5)
+            }
+            MoreLink(tool: entry.tool, hidden: layout.hidden)
         }
         .padding(14)
     }
@@ -88,6 +195,11 @@ struct AccountListWidgetContent: View {
 struct AccountsWidgetContent: View {
     let entry: UsageEntry
     let wide: Bool
+
+    private var header: some View {
+        WidgetHeader(title: "Claude 사용량", status: UsageText.updateStatus(entry.file, now: entry.date),
+                     refreshes: [.claude])
+    }
 
     var body: some View {
         let layout = WidgetLayout(file: entry.file, now: entry.date, sort: entry.sort,
@@ -99,19 +211,19 @@ struct AccountsWidgetContent: View {
             if wide {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
-                        WidgetHeader(file: entry.file, now: entry.date, loading: loading)
+                        header
                         InUseCard(layout: layout, now: entry.date, loading: loading, stacked: true, fills: true)
-                        MoreLink(hidden: layout.hidden)
+                        MoreLink(tool: .claude, hidden: layout.hidden)
                     }
                     .frame(width: 236)
-                    AccountRows(layout: layout, now: entry.date, loading: loading, nameWidth: 120)
+                    AccountRows(tool: .claude, layout: layout, now: entry.date, loading: loading, nameWidth: 120)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
-                    WidgetHeader(file: entry.file, now: entry.date, loading: loading)
+                    header
                     InUseCard(layout: layout, now: entry.date, loading: loading, stacked: false, fills: false)
-                    AccountRows(layout: layout, now: entry.date, loading: loading, nameWidth: 96)
-                    MoreLink(hidden: layout.hidden)
+                    AccountRows(tool: .claude, layout: layout, now: entry.date, loading: loading, nameWidth: 96)
+                    MoreLink(tool: .claude, hidden: layout.hidden)
                 }
             }
         }
@@ -121,35 +233,30 @@ struct AccountsWidgetContent: View {
 
 /// "Claude 사용량", when the values were read, ↻.
 struct WidgetHeader: View {
-    var title = "Claude 사용량"
-    let file: UsageFile
-    /// Over the in-use card alone: Claude's status line, whose time the header
-    /// shows and which ↻ only reads again while it is the active account's.
-    var live: LiveUsage? = nil
-    let now: Date
-    let loading: Bool
+    let title: String
+    let status: UsageText.UpdateStatus
+    /// The tools whose accounts ↻ reads; none: it only draws again what is
+    /// on disk.
+    let refreshes: [AccountTool]
 
     var body: some View {
         HStack(spacing: 8) {
             Text(title).font(.system(size: 13, weight: .bold))
             // A live time takes all the width it might need, so it is
             // right-aligned in it to sit next to ↻.
-            UpdateStatusText(status: UsageText.updateStatus(file, live: live, now: now))
+            UpdateStatusText(status: status)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-            if loading {
+            if status == .refreshing {
                 // 조회 중 already: another press would only wait on this one,
                 // so there is nothing to press.
                 RefreshIcon().opacity(0.4)
-            } else if UsageMerge.liveIsCurrent(file, live) {
-                // Claude's numbers are on disk already: drawn again at once,
-                // without waking the app to read every account. When they fell
-                // well below the probe, only a probe can say which is true.
+            } else if refreshes.isEmpty {
                 Button(intent: ShowLiveIntent()) { RefreshIcon() }
                     .buttonStyle(.plain)
             } else {
-                Button(intent: RefreshIntent()) { RefreshIcon() }
+                Button(intent: RefreshIntent(refreshes)) { RefreshIcon() }
                     .buttonStyle(.plain)
             }
         }
@@ -169,6 +276,7 @@ struct RefreshIcon: View {
 
 /// The other accounts. Rows grow into the room left, up to 50 pt each.
 struct AccountRows: View {
+    let tool: AccountTool
     let layout: WidgetLayout
     let now: Date
     let loading: Bool
@@ -178,7 +286,7 @@ struct AccountRows: View {
     var body: some View {
         VStack(spacing: spacing) {
             ForEach(layout.rows) { account in
-                AccountBox(account: account, now: now, confirmFirst: layout.switchNeedsConfirmation,
+                AccountBox(tool: tool, account: account, now: now, confirmFirst: layout.switchNeedsConfirmation,
                            showsUse: layout.showsUseButtons, loading: loading, nameWidth: nameWidth)
             }
         }
@@ -188,11 +296,12 @@ struct AccountRows: View {
 
 /// "외 n개 · 앱에서 보기" for the accounts that don't fit.
 struct MoreLink: View {
+    let tool: AccountTool
     let hidden: Int
 
     var body: some View {
         if hidden > 0 {
-            Link(destination: AppLink.open.url) {
+            Link(destination: AppLink.open(tool).url) {
                 HStack(spacing: 3) {
                     Text("외 \(hidden)개 · 앱에서 보기")
                     Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
@@ -348,14 +457,16 @@ struct WeekResetDate: View {
     }
 }
 
-/// "11/6(금) 21:44 초기화" under the extra large widget's ring.
+/// "11/6(금) 21:44 초기화" under a ring: the extra large widget's, or half of
+/// "지금 사용 중".
 struct WeekResetLine: View {
     let window: UsageWindow?
+    var size: CGFloat = 11
 
     var body: some View {
         if window?.resetsAt != nil {
             Text("\(Text(UsageText.resetDate(of: window)).bold()) 초기화")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .font(.system(size: size)).foregroundStyle(.secondary)
         }
     }
 }
@@ -389,6 +500,7 @@ struct RingMetric: View {
 /// One other account: a glass row, 36 to 50 pt — name, the week, "사용"
 /// (none while auto switch is on).
 struct AccountBox: View {
+    let tool: AccountTool
     let account: AccountUsage
     let now: Date
     let confirmFirst: Bool
@@ -402,7 +514,7 @@ struct AccountBox: View {
                 Text(account.label).font(.system(size: 13, weight: .semibold))
                     .lineLimit(1).minimumScaleFactor(0.75)
                 if UsageText.loginExpiresSoon(account.loginExpiresAt, now: now) {
-                    Link(destination: AppLink.relogin(account.name).url) {
+                    Link(destination: AppLink.relogin(account.name, tool).url) {
                         LoginExpiryLabel(date: account.loginExpiresAt, now: now, size: 9, icon: false)
                     }
                 }
@@ -427,7 +539,7 @@ struct AccountBox: View {
                 Label("로그인이 풀렸어요", systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
                 Spacer(minLength: 0)
-                Link(destination: AppLink.relogin(account.name).url) { PillLabel(text: "앱 열기", prominent: false) }
+                Link(destination: AppLink.relogin(account.name, tool).url) { PillLabel(text: "앱 열기", prominent: false) }
             }
         }
         .padding(.leading, 10).padding(.trailing, 8)
@@ -439,9 +551,9 @@ struct AccountBox: View {
 
     @ViewBuilder private var useButton: some View {
         if confirmFirst {
-            Link(destination: AppLink.use(account.name).url) { PillLabel(text: "사용", prominent: true) }
+            Link(destination: AppLink.use(account.name, tool).url) { PillLabel(text: "사용", prominent: true) }
         } else {
-            Button(intent: UseAccountIntent(name: account.name)) { PillLabel(text: "사용", prominent: true) }
+            Button(intent: UseAccountIntent(name: account.name, tool: tool)) { PillLabel(text: "사용", prominent: true) }
                 .buttonStyle(.plain)
         }
     }
