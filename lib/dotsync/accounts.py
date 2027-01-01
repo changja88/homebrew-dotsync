@@ -16,28 +16,23 @@ from the default entry to that account's own entry.
 
 from __future__ import annotations
 
-import fcntl
 import getpass
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
 
 from dotsync import claude_usage
+from dotsync.account_folders import AccountError, AccountFolders, UnsavedLoginError
 from dotsync.apps.base import write_text_safely
 
 DEFAULT_SERVICE = "Claude Code-credentials"
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_RESERVED_NAMES = {"default"}
 # `security find-generic-password` exit status for "no such item".
 _ITEM_NOT_FOUND = 44
 # The longest line `security -i` reads, newline included (macOS 27.2). It runs
@@ -48,58 +43,18 @@ _STDIN_LINE_MAX = 4096
 LOCK_WAIT_SECONDS = 60.0
 # The Keychain may ask the person; a date on a screen is not worth waiting for.
 LOGIN_READ_SECONDS = 5.0
-# The dotsync app's display name for an account lives in its folder.
-_LABEL_FILE = ".dotsync-account.json"
-LABEL_MAX = 40
-
-
-class AccountError(RuntimeError):
-    """A `dotsync account` command can't go ahead. The message says why;
-    `code` names the reason for `--json` callers such as the dotsync app."""
-
-    def __init__(self, message: str, code: str = "failed") -> None:
-        super().__init__(message)
-        self.code = code
-
-
-class UnsavedLoginError(AccountError):
-    """Switching would overwrite a login that no saved account holds."""
-
-    def __init__(self, email: str | None) -> None:
-        self.email = email
-        super().__init__(
-            f"the login Claude uses now ({email or 'unknown account'}) is not "
-            "saved in dotsync — switching would drop it",
-            "unsaved_login",
-        )
-
-
-def validate_name(name: str) -> str:
-    if not _NAME.fullmatch(name) or name in _RESERVED_NAMES:
-        raise AccountError(
-            f"invalid account name {name!r}: use letters, digits, '.', '_' or '-' "
-            "(not starting with '.', and not 'default')",
-            "invalid_name",
-        )
-    return name
 
 
 def accounts_root() -> Path:
     return Path.home() / ".claude-accounts"
 
 
+def _folders() -> AccountFolders:
+    return AccountFolders(accounts_root(), "dotsync account")
+
+
 def account_dir(name: str) -> Path:
-    return accounts_root() / validate_name(name)
-
-
-def _existing_dir(name: str) -> Path:
-    folder = account_dir(name)
-    if not folder.is_dir() or folder.is_symlink():
-        raise AccountError(
-            f"no saved account named {name} — add it with: dotsync account login {name}",
-            "not_found",
-        )
-    return folder
+    return _folders().path(name)
 
 
 def service_for(folder: Path) -> str:
@@ -108,40 +63,13 @@ def service_for(folder: Path) -> str:
     return f"{DEFAULT_SERVICE}-{digest}"
 
 
-@contextmanager
-def locked() -> Iterator[None]:
-    """Hold ~/.claude-accounts/.lock so only one command changes accounts at
-    a time — the dotsync app and a terminal can both run them."""
-    root = accounts_root()
-    root.mkdir(parents=True, exist_ok=True)
-    with open(root / ".lock", "w") as handle:
-        deadline = time.monotonic() + LOCK_WAIT_SECONDS
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise AccountError(
-                        "another dotsync account command is running — try again shortly",
-                        "busy",
-                    ) from None
-                time.sleep(0.1)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+def locked() -> AbstractContextManager[None]:
+    """Hold ~/.claude-accounts/.lock, which every writer of ~/.claude.json takes."""
+    return _folders().locked(LOCK_WAIT_SECONDS)
 
 
 def saved_accounts() -> list[str]:
-    root = accounts_root()
-    if not root.is_dir():
-        return []
-    return sorted(
-        p.name
-        for p in root.iterdir()
-        if p.is_dir() and not p.is_symlink() and _NAME.fullmatch(p.name)
-    )
+    return _folders().names()
 
 
 def account_email(name: str) -> str | None:
@@ -149,26 +77,11 @@ def account_email(name: str) -> str | None:
 
 
 def label(name: str) -> str:
-    """The name the dotsync app shows; the account name until renamed."""
-    try:
-        doc = json.loads((account_dir(name) / _LABEL_FILE).read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return name
-    value = doc.get("label") if isinstance(doc, dict) else None
-    return value if isinstance(value, str) and value.strip() else name
+    return _folders().label(name)
 
 
 def rename(name: str, new_label: str) -> None:
-    """Change the name shown for `name`. The folder — and so the login — stays."""
-    folder = _existing_dir(name)
-    text = new_label.strip()
-    if not text or len(text) > LABEL_MAX:
-        raise AccountError(f"a label needs 1–{LABEL_MAX} characters", "invalid_label")
-    write_text_safely(
-        folder / _LABEL_FILE,
-        json.dumps({"label": text}, indent=2, ensure_ascii=False),
-        _LABEL_FILE,
-    )
+    _folders().rename(name, new_label)
 
 
 def seat_email() -> str | None:
@@ -316,7 +229,7 @@ def login(name: str) -> str:
 
 def use(name: str, *, allow_unsaved_overwrite: bool = False) -> bool:
     """Make Claude use `name`'s login. Returns False when it already does."""
-    folder = _existing_dir(name)
+    folder = _folders().existing(name)
     secret = _read_secret(service_for(folder))
     account = _oauth_account(folder / ".claude.json")
     if secret is None or account is None:
@@ -368,7 +281,7 @@ def _put_in_seat(secret: str, account: dict) -> None:
 
 def remove(name: str) -> None:
     """Log `name` out and delete its folder."""
-    folder = _existing_dir(name)
+    folder = _folders().existing(name)
     if name == active_account():
         raise AccountError(
             f"{name} is the account in use — switch to another account first",

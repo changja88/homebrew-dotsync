@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from dotsync import accounts
+from dotsync import account_folders, accounts
 from dotsync.accounts import AccountError, UnsavedLoginError
 
 SEAT = "Claude Code-credentials"
@@ -47,13 +47,13 @@ def test_service_for_matches_claude_codes_keychain_name():
 
 @pytest.mark.parametrize("name", ["alice", "changja00", "a.b-c_d"])
 def test_validate_name_accepts_simple_names(name):
-    assert accounts.validate_name(name) == name
+    assert account_folders.validate_name(name) == name
 
 
 @pytest.mark.parametrize("name", ["", "a/b", ".", "..", "a b", ".hidden", "default"])
 def test_validate_name_rejects_unsafe_or_reserved_names(name):
     with pytest.raises(AccountError):
-        accounts.validate_name(name)
+        account_folders.validate_name(name)
 
 
 def test_saved_accounts_lists_account_folders_sorted(fake_home):
@@ -368,7 +368,7 @@ def test_account_errors_default_to_failed():
 
 
 def test_invalid_name_has_its_code():
-    assert _code(lambda: accounts.validate_name("a/b")) == "invalid_name"
+    assert _code(lambda: account_folders.validate_name("a/b")) == "invalid_name"
 
 
 def test_missing_claude_has_its_code(fake_home, fake_accounts_cli, monkeypatch):
